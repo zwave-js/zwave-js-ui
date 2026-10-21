@@ -81,6 +81,13 @@
 				yet, use Edit to place them
 			</v-chip>
 		</div>
+		<mesh-health-card
+			v-if="showHealth"
+			:items="healthItems"
+			:weak-hops="visible.hops.length"
+			:one-way="visible.oneWay.length"
+			@select="selectHealth"
+		/>
 	</div>
 </template>
 
@@ -89,6 +96,7 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { protocolDataRateToString } from '@zwave-js/core'
 import ConfigApis from '@/apis/ConfigApis.js'
+import MeshHealthCard from '@/components/custom/MeshHealthCard.vue'
 import MeshLegend from '@/components/custom/MeshLegend.vue'
 import { escapeHtml, plural } from '@/lib/utils.js'
 import {
@@ -104,7 +112,6 @@ import {
 	gridPlacements,
 	hopsOf,
 	labelOf,
-	linkKey,
 	linkRssi,
 	lwrOf,
 	mapView,
@@ -117,6 +124,7 @@ import {
 	rateColor,
 	rssiLabel,
 	statusOf,
+	visibleHealth,
 } from '@/lib/meshView.js'
 
 // map view layers saved with each map, with their labels
@@ -134,7 +142,7 @@ const esc = (s) => escapeHtml(String(s ?? ''))
 
 export default {
 	name: 'FloorPlanMap',
-	components: { MeshLegend },
+	components: { MeshHealthCard, MeshLegend },
 	props: {
 		/** the floorplan map to show */
 		map: { type: Object, required: true },
@@ -160,6 +168,14 @@ export default {
 		// a background picture that couldn't be loaded: its file name
 		'image-error',
 	],
+	data() {
+		return {
+			// the health card shows with the Mesh health layer
+			showHealth: false,
+			// the health marks drawn on this map, see visibleHealth
+			visible: { hops: [], oneWay: [] },
+		}
+	},
 	computed: {
 		/** colors the CSS uses, from meshView.js */
 		cssVars() {
@@ -194,6 +210,22 @@ export default {
 		},
 		health() {
 			return meshHealth(this.physicalNodes)
+		},
+		/** flagged nodes shown on this map, worst first */
+		healthItems() {
+			const shown = new Map(
+				this.entries
+					.filter((e) => e.shown)
+					.map((e) => [e.node.id, e.node]),
+			)
+			return [...this.health.nodes]
+				.filter(([id]) => shown.has(id))
+				.map(([id, f]) => ({ id, label: labelOf(shown.get(id)), ...f }))
+				.sort(
+					(a, b) =>
+						(a.level === 'bad' ? 0 : 1) -
+							(b.level === 'bad' ? 0 : 1) || a.id - b.id,
+				)
 		},
 		/** none before the home ID is known: no stored placement matches yet */
 		unplacedCount() {
@@ -315,6 +347,10 @@ export default {
 					'show-names',
 					e.type === 'overlayadd',
 				)
+			}
+			// the health layer also shows the health card
+			if (e.layer === this.groups.health) {
+				this.showHealth = e.type === 'overlayadd'
 			}
 			this.declutterLabels()
 		})
@@ -529,17 +565,9 @@ export default {
 			this.drawLinks(view.links, view.pos)
 			this.drawGhosts(view.ghosts)
 			this.drawNodes(nodePos)
-			// kept for the health layer, which also redraws on its own
-			this.lastDraw = {
-				nodePos,
-				allPos: view.pos,
-				// main route lines drawn, by linkKey
-				routeLinks: new Set(
-					view.links
-						.filter((l) => l.kind === 'main')
-						.map((l) => linkKey(l.kind, l.a, l.b)),
-				),
-			}
+			// kept for the health layer, which also redraws on its own, and
+			// for jumping to a node from the health card
+			this.lastDraw = { nodePos, allPos: view.pos, links: view.links }
 			this.drawHealth()
 			this.drawBattery(nodePos)
 			this.declutterLabels()
@@ -644,6 +672,7 @@ export default {
 					'show-names',
 					this.lmap.hasLayer(this.groups.names),
 				)
+			this.showHealth = this.lmap.hasLayer(this.groups.health)
 			this.viewApplied = true
 			// moveend fires after this returns, so let it pass first
 			setTimeout(() => {
@@ -831,19 +860,32 @@ export default {
 					)
 			}
 		},
+		/** health card click: show the node on the map and open its panel */
+		selectHealth(id) {
+			const p = this.lastDraw?.allPos.get(id)
+			if (p) this.lmap.setView(p, Math.max(this.lmap.getZoom(), 0))
+			const node = this.physicalNodes.find((n) => n.id === id)
+			if (node) this.$emit('node-click', node)
+		},
 		/**
 		 * A ring around flagged nodes, "!" on weak hops, dotted one-way
 		 * neighbor lines, at the spots of the last draw()
 		 */
 		drawHealth() {
 			if (!this.lastDraw) return
-			const { nodePos, allPos, routeLinks } = this.lastDraw
+			const { nodePos, allPos, links } = this.lastDraw
 			this.groups.health.clearLayers()
+			// what the "!" marks, dotted lines and the health card count
+			this.visible = visibleHealth(
+				this.health,
+				links,
+				new Set(nodePos.keys()),
+			)
 			const h = this.health
 			const name = this.nameById()
 			this.drawNodeFlags(h.nodes, nodePos)
-			this.drawWeakHops(h.hops, allPos, routeLinks, name)
-			this.drawOneWay(h.oneWay, nodePos, name)
+			this.drawWeakHops(this.visible.hops, allPos, name)
+			this.drawOneWay(this.visible.oneWay, nodePos, name)
 		},
 		/** a ring around each node with a health flag */
 		drawNodeFlags(flags, nodePos) {
@@ -863,12 +905,9 @@ export default {
 					.addTo(this.groups.health)
 			}
 		},
-		/** a "!" halfway along each weak hop of a drawn main route line */
-		drawWeakHops(hops, allPos, routeLinks, name) {
+		/** a "!" halfway along each weak hop (see visibleHealth) */
+		drawWeakHops(hops, allPos, name) {
 			for (const hop of hops) {
-				// only on a drawn route line: a hidden node's weak hop between
-				// two shown nodes has none
-				if (!routeLinks.has(linkKey(hop.kind, hop.a, hop.b))) continue
 				const a = allPos.get(hop.a)
 				const b = allPos.get(hop.b)
 				if (!a || !b) continue
