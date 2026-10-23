@@ -11,7 +11,16 @@ import floorPlans, {
 	MAX_IMAGE_MB,
 	STRETCH_TOLERANCE,
 } from '../lib/FloorPlans.ts'
+import {
+	MAX_FILE_BYTES,
+	MAX_FILE_MB,
+	buildExport,
+	localNodes,
+	parseImport,
+} from '../lib/FloorPlanExchange.ts'
 import { module } from '../lib/logger.ts'
+import { getVersion } from '../lib/utils.ts'
+import type ZwaveClient from '../lib/ZwaveClient.ts'
 import { isTrustedRequest } from '../lib/trustedListener.ts'
 
 const logger = module('FloorPlans')
@@ -36,8 +45,21 @@ const receiveImage = promisify(
 	}).single('upload'),
 ) as (req: Request, res: Response) => Promise<void>
 
+// an export/import file, also kept in memory: it is parsed, not stored
+const receiveFile = promisify(
+	multer({
+		storage: memoryStorage(),
+		limits: { fileSize: MAX_FILE_BYTES, files: 1 },
+	}).single('upload'),
+) as (req: Request, res: Response) => Promise<void>
+
+/**
+ * @param getZwave the current Z-Wave client, read on every export: the
+ * gateway is replaced when settings are saved
+ */
 export default function floorPlansRouter(
 	isAuthenticated: RequestHandler,
+	getZwave: () => ZwaveClient | undefined,
 ): Router {
 	const router = express.Router()
 	router.use(limiter, isAuthenticated)
@@ -153,6 +175,57 @@ export default function floorPlansRouter(
 		floorPlansRoute((req) =>
 			floorPlans.removePlacement(req.params.id, req.params.deviceKey),
 		),
+	)
+
+	// ?maps=id1,id2 (default: all maps). The UI names the file and saves it.
+	router.get(
+		'/export',
+		floorPlansRoute(async (req) => {
+			const ids =
+				typeof req.query.maps === 'string' && req.query.maps
+					? req.query.maps.split(',')
+					: null
+			const zwave = getZwave()
+			return buildExport({
+				data: await floorPlans.load(),
+				mapIds: ids,
+				nodes: localNodes(zwave),
+				imagesDir: floorPlans.imagesDir,
+				homeId: zwave?.homeHex?.replace(/^0x/, '') || null,
+				appVersion: getVersion(),
+			})
+		}),
+	)
+
+	// multipart: `upload` export file, `matches` JSON { [ref]: deviceKey | null }
+	// with the user's decision for every node in it. Adds new maps, never
+	// overwrites existing ones.
+	router.post(
+		'/import',
+		floorPlansRoute(async (req, res) => {
+			try {
+				await receiveFile(req, res)
+			} catch (error) {
+				if (error.code === 'LIMIT_FILE_SIZE') {
+					throw new InputError(`File is larger than ${MAX_FILE_MB} MB`)
+				}
+				if (error.name === 'MulterError') {
+					throw new InputError(error.message)
+				}
+				throw error
+			}
+			if (!req.file) throw new InputError('No file uploaded')
+			let matches: unknown
+			try {
+				matches = JSON.parse(req.body.matches)
+			} catch {
+				throw new InputError('matches must be JSON')
+			}
+			return floorPlans.importMaps(
+				parseImport(req.file.buffer),
+				matches as Record<string, string | null>,
+			)
+		}),
 	)
 
 	// Background image file. Served by file name: the dot keeps the history
