@@ -49,14 +49,21 @@ zwave-js-ui
 ```
 
 > [!WARNING]
-> You **MUST** configure a custom storage path using an environment variable, otherwise settings will be lost on updates.
+> You **MUST** set the `STORE_DIR` environment variable, otherwise settings will be lost on updates. Without it, everything (settings, security keys, the network cache, backups) is stored in the `store` folder inside the npm package, which npm deletes on every update.
 
 Run with custom storage path:
 
 ```bash
-STORE_DIR=~/.zwave-js-ui \
-zwave-js-ui
+mkdir -p /home/myuser/.zwave-js-ui
+STORE_DIR=/home/myuser/.zwave-js-ui zwave-js-ui
 ```
+
+- Use an absolute path. An unquoted `~` is expanded by the shell, but a `~` inside quotes or in a config file (e.g. PM2 or systemd) is not, and would be taken as a relative path.
+- The directory must be writable by the user that runs `zwave-js-ui`. Keep in mind that `sudo` drops your environment variables: use `sudo env STORE_DIR=/path zwave-js-ui`.
+- Check the `Store path:` line printed on startup to confirm which folder is used.
+
+> [!NOTE]
+> If you already ran Z-Wave JS UI without `STORE_DIR`, the new folder starts empty, so settings look lost. Stop Z-Wave JS UI and copy the content of the old store folder (shown in the `Store path:` startup line, e.g. `/usr/local/lib/node_modules/zwave-js-ui/store`) into the new one before starting it again. A store backup zip from `<old store>/backups/store` can be extracted there too. Then check **Settings → Z-Wave → Config priority directory**: it is saved as an absolute path, so it may still point to the old store folder. Change it to `<STORE_DIR>/config`.
 
 If you want to run it as a service, you can use [PM2](https://pm2.keymetrics.io/):
 
@@ -72,10 +79,10 @@ module.exports = {
       {
         out_file: "/dev/null", // disable logs, use log to file when needed
         error_file: "/dev/null", // disable logs, use log to file when needed
-        cwd: "~/",
+        cwd: "/home/myuser",
         script: "zwave-js-ui",
         env: {
-          STORE_DIR: "~/.zwave-js-ui",
+          STORE_DIR: "/home/myuser/.zwave-js-ui", // must be absolute, `~` is not expanded here
         },
       },
   ]
