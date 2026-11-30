@@ -268,6 +268,7 @@ import MeshLegend from './MeshLegend.vue'
 import {
 	CONTROLLER_COLOR,
 	DEAD_COLOR,
+	HEALTH_CHIP_TEXT,
 	HEALTH_COLORS,
 	LINE_STYLES,
 	UNKNOWN_COLOR,
@@ -282,8 +283,10 @@ import {
 import useBaseStore from '../../stores/base.js'
 import { mapState } from 'pinia'
 
-// vis-network's own edge label color
+// vis-network's own edge label defaults
 const EDGE_FONT_COLOR = '#343434'
+const EDGE_FONT_BACKGROUND = 'none'
+const EDGE_FONT_STROKE = 2
 
 const ReturnRouteKind = {
 	PRIORITY: 20,
@@ -1218,10 +1221,19 @@ export default {
 					font: {
 						align: 'top',
 						size: weakLevel && showInOverview ? 12 : 0,
-						color: weakLevel
-							? HEALTH_COLORS[weakLevel]
-							: EDGE_FONT_COLOR,
 						vadjust: routeKind === RouteKind.Application ? -5 : 0,
+						// weak hop: a chip in its health color; healthy undoes it (updates merge font)
+						...(weakLevel
+							? {
+									color: HEALTH_CHIP_TEXT,
+									background: HEALTH_COLORS[weakLevel],
+									strokeWidth: 0,
+								}
+							: {
+									color: EDGE_FONT_COLOR,
+									background: EDGE_FONT_BACKGROUND,
+									strokeWidth: EDGE_FONT_STROKE,
+								}),
 					}, //  multi: 'html'
 					// arrows: 'to from',
 					dashes,

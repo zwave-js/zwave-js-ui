@@ -93,6 +93,7 @@ import MeshLegend from '@/components/custom/MeshLegend.vue'
 import { escapeHtml, plural } from '@/lib/utils.js'
 import {
 	GHOST_COLORS,
+	HEALTH_CHIP_TEXT,
 	HEALTH_COLORS,
 	LINE_STYLES,
 	NEIGHBOR_COLOR,
@@ -165,6 +166,7 @@ export default {
 			return {
 				'--floorplan-warn': HEALTH_COLORS.warn,
 				'--floorplan-bad': HEALTH_COLORS.bad,
+				'--floorplan-chip-text': HEALTH_CHIP_TEXT,
 				'--floorplan-ghost-fill': GHOST_COLORS.fill,
 				'--floorplan-ghost-stroke': this.dark
 					? GHOST_COLORS.strokeDark
@@ -267,14 +269,17 @@ export default {
 		// a marker is being dragged, and a draw() waits for it to end
 		this.dragging = false
 		this.drawPending = false
-		// saving the view while editing: the map's saved view has been shown
-		// (else draw() shows it), a save is waiting to be sent, the view is
-		// being set from the map so its moves aren't saves, the map is
-		// panning or zooming, and Done came while it was (the tray width then)
+		// While editing, pans, zooms and layer changes are saved as the view:
+		// the map's saved view has been shown; until then draw() shows it
 		this.viewApplied = false
+		// a debounced save waiting to be sent, see saveViewSoon
 		this.viewTimer = null
+		// applyView is moving the map, so those moves aren't saves
 		this.applyingView = false
+		// a pan or zoom is under way (movestart to moveend)
 		this.moving = false
+		// Done came while it was: the tray's width then, to save with once
+		// moveend fires (null when no save waits)
 		this.saveAfterMove = null
 		// what the background was last drawn from, see drawBackground
 		this.backgroundKey = null
@@ -1028,7 +1033,7 @@ export default {
 
 .floorplan-hopwarn {
 	border-radius: 50%;
-	color: #fff;
+	color: var(--floorplan-chip-text);
 	font-weight: bold;
 	font-size: 12px;
 	line-height: 16px;
@@ -1053,10 +1058,12 @@ export default {
 }
 
 .floorplan-batt.warn {
+	color: var(--floorplan-chip-text);
 	background: var(--floorplan-warn);
 }
 
 .floorplan-batt.bad {
+	color: var(--floorplan-chip-text);
 	background: var(--floorplan-bad);
 }
 
