@@ -6,7 +6,8 @@
 			class="elevation-1"
 			style="margin-bottom: 80px"
 			:search="search"
-			v-model:options="tableOptions"
+			@update:options="tableOptions = $event"
+			:items-per-page="tableOptions.itemsPerPage"
 			:sort-by="tableOptions.sortBy"
 		>
 			<template #top>
@@ -316,9 +317,13 @@ export default {
 			Protocols,
 			fab: false,
 			search: '',
-			tableOptions: {
+			// loaded before the table mounts, or its first update:options overwrites it
+			tableOptions: useBaseStore().getPreference('smartStartTable', {
+				page: 1,
+				itemsPerPage: 10,
 				sortBy: [{ key: 'nodeId' }],
-			},
+				groupBy: [],
+			}),
 			expandedNode: null,
 			expandedNodeDialog: false,
 			headers: [
@@ -350,13 +355,6 @@ export default {
 		}
 	},
 	mounted() {
-		this.tableOptions = useBaseStore().getPreference('smartStartTable', {
-			page: 1,
-			itemsPerPage: 10,
-			sortBy: [{ key: 'nodeId' }],
-			groupBy: [],
-		})
-
 		this.refreshItems()
 
 		this.subscribeChannels(['nodes'])
