@@ -2,13 +2,16 @@ import { joinPath } from '../lib/utils.ts'
 import { config } from 'dotenv'
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { dirname, resolve } from 'node:path'
 
 config({ path: './.env.app' })
 
 // config/app.js
 export const title: string = 'Z-Wave JS UI'
-export const storeDir: string = process.env.STORE_DIR || joinPath(true, 'store')
+// Absolute so path checks against it work when STORE_DIR is relative
+export const storeDir: string = resolve(
+	process.env.STORE_DIR || joinPath(true, 'store'),
+)
 export const logsDir: string =
 	process.env.ZWAVEJS_LOGS_DIR || joinPath(storeDir, 'logs')
 export const snippetsDir: string = joinPath(storeDir, 'snippets')
