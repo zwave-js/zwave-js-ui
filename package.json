@@ -172,7 +172,7 @@
     "uplot": "^1.6.30",
     "vis-data": "^7.1.9",
     "vis-network": "^9.1.9",
-    "vite": "^8.3.6",
+    "vite": "^8.4.0",
     "vite-plugin-pwa": "^1.3.0",
     "vite-plugin-vuetify": "^2.1.2",
     "vitest": "^4.1.9",
