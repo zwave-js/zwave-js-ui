@@ -4,10 +4,13 @@ import type { StoreFile, StoreKeys } from '../config/store.ts'
 import { module } from './logger.ts'
 import floorPlans, { type BackupFile } from './FloorPlans.ts'
 import { recursive as merge } from 'merge'
-import archiver from 'archiver'
-import { createWriteStream, existsSync } from 'node:fs'
+import { createReadStream, createWriteStream, existsSync } from 'node:fs'
+import { readdir, rename, rm } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { pipeline } from 'node:stream/promises'
 import type { Response } from 'express'
 import { ensureDir, fileDate, joinPath } from './utils.ts'
+import { closeFileStream, streamZip, type ZipEntry } from './zip.ts'
 
 const logger = module('Store')
 
@@ -64,79 +67,68 @@ export class StorageHelper {
 	}: { res?: Response; includeFloorPlans?: boolean } = {}): Promise<string> {
 		const backupFile = `${STORE_BACKUP_PREFIX}${fileDate()}.zip`
 		await ensureDir(storeBackupsDir)
+		const backupPath = joinPath(storeBackupsDir, backupFile)
 		const zip = (floorPlanFiles: BackupFile[]) =>
-			this.writeZip(backupFile, floorPlanFiles, res)
+			this.writeZip(backupPath, floorPlanFiles)
 		if (!includeFloorPlans) {
 			logger.info('Floorplans left out of the store backup (setting off)')
-			return zip([])
+			await zip([])
+		} else {
+			// the floorplans can't change while their files are being zipped
+			await floorPlans.withBackupFiles(zip)
 		}
-		// the floorplans can't change while their files are being zipped
-		return floorPlans.withBackupFiles(zip)
+
+		// sent after the floorplans lock is released, so a slow download doesn't hold it
+		if (res) {
+			res.set({
+				'Content-Type': 'application/zip',
+				'Content-Disposition': `attachment; filename="${backupFile}"`,
+			})
+
+			await pipeline(createReadStream(backupPath), res)
+		}
+
+		return backupFile
 	}
 
-	private writeZip(
-		backupFile: string,
+	private async writeZip(
+		backupPath: string,
 		floorPlanFiles: BackupFile[],
-		res?: Response,
-	): Promise<string> {
-		const fileStream = createWriteStream(
-			joinPath(storeBackupsDir, backupFile),
-		)
+	): Promise<void> {
+		// backup zwavejs files too
+		const entries: ZipEntry[] = (await readdir(storeDir))
+			.filter((file) => file.endsWith('.jsonl'))
+			.map((file) => ({ path: joinPath(storeDir, file), name: file }))
 
-		return new Promise((resolve, reject) => {
-			const archive = archiver('zip')
-
-			archive.on('error', (err) => {
-				reject(err)
+		// pictures are already compressed: store them as they are
+		for (const { name, file } of floorPlanFiles) {
+			entries.push({
+				path: file,
+				name: `floorplans/${name}`,
+				store: name.startsWith('images/'),
 			})
-			// a full or failing disk: without this the zip never ends, and the
-			// floorplans stay locked for writes (see withBackupFiles)
-			fileStream.on('error', (err) => {
-				archive.abort()
-				reject(err)
-			})
+		}
 
-			// done once the file is on disk: a late write error rejects first
-			fileStream.on('close', () => resolve(backupFile))
-
-			if (res) {
-				res.set({
-					'Content-Type': 'application/json',
-					'Content-Disposition': `attachment; filename="${backupFile}"`,
-				})
-
-				archive.pipe(res)
+		for (const model in this.config) {
+			const config: StoreFile = this.config[model]
+			const filePath = joinPath(storeDir, config.file)
+			if (existsSync(filePath)) {
+				entries.push({ path: filePath, name: config.file })
 			}
+		}
 
-			archive.pipe(fileStream)
-
-			// backup zwavejs files too
-			archive.glob('*.jsonl', {
-				cwd: storeDir,
-			})
-
-			// pictures are already compressed: store them as they are
-			for (const { name, file } of floorPlanFiles) {
-				// file() is typed with EntryData, but the zip format honors store
-				const entry: archiver.ZipEntryData = {
-					name: `floorplans/${name}`,
-					store: name.startsWith('images/'),
-				}
-				archive.file(file, entry)
-			}
-
-			for (const model in this.config) {
-				const config: StoreFile = this.config[model]
-				const filePath = joinPath(storeDir, config.file)
-				if (existsSync(filePath)) {
-					archive.file(filePath, {
-						name: config.file,
-					})
-				}
-			}
-
-			void archive.finalize()
-		})
+		// written in full before it is sent, so a dropped download can't truncate the copy on disk, and under
+		// a unique name until complete: same-second backups would share one file, and retention must not see a partial one
+		const tmpPath = joinPath(storeBackupsDir, `.tmp-${randomUUID()}.zip`)
+		const file = createWriteStream(tmpPath)
+		try {
+			await streamZip(file, entries)
+			await rename(tmpPath, backupPath)
+		} catch (error) {
+			await closeFileStream(file)
+			await rm(tmpPath, { force: true })
+			throw error
+		}
 	}
 
 	private async _getFile(config: StoreFile) {
