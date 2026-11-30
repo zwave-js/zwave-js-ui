@@ -20,6 +20,9 @@ RUN --mount=type=cache,target=/var/cache/apk,sharing=locked \
 
 WORKDIR /usr/src/app
 
+# runtime inherits this through `base`; base-arm overrides it
+CMD ["node", "server/bin/www"]
+
 # Picked by TARGETARCH below. 64-bit: official Node binaries, pinned by NODE_IMAGE
 FROM alpine AS base-amd64
 
@@ -46,6 +49,10 @@ RUN want=${NODE_IMAGE#node:} && want=${want%%.*} && \
     have=$(node -p 'process.versions.node.split(".")[0]') && \
     if [ "$have" != "$want" ]; then \
     echo "Alpine nodejs is v$have, NODE_IMAGE is v$want"; exit 1; fi
+
+# Node 24 enables V8's Maglev JIT on 32-bit ARM (Node 22 didn't). Maglev always uses
+# d16-d31 and some ARMv8 vrint ops, which ARMv6/VFPv2 lacks: SIGILL, exit 132 (#4912)
+CMD ["node", "--no-maglev", "server/bin/www"]
 
 FROM base-${TARGETARCH} AS base
 
@@ -124,4 +131,4 @@ ENV NODE_ENV=production
 
 EXPOSE 8091
 
-CMD ["node", "server/bin/www"]
+# CMD comes from base-${TARGETARCH}
