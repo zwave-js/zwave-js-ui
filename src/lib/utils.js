@@ -381,6 +381,8 @@ export function extractFileNameFromResponse(response, defaultName) {
 	return filename
 }
 
+export const BLOB_REVOKE_DELAY_MS = 60000
+
 export function download(url, fileName) {
 	const link = document.createElement('a')
 	link.href = url
@@ -388,7 +390,8 @@ export function download(url, fileName) {
 	document.body.appendChild(link)
 	link.click()
 	link.remove()
-	window.URL.revokeObjectURL(url)
+	// WebKit apps (HA companion app) read the blob after click() returns
+	setTimeout(() => window.URL.revokeObjectURL(url), BLOB_REVOKE_DELAY_MS)
 }
 
 export function isPopupWindow() {

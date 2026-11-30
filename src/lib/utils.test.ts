@@ -1,5 +1,10 @@
-import { describe, it, expect } from 'vitest'
-import { getValueHint, isValidQRCodeString } from './utils.js'
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import {
+	BLOB_REVOKE_DELAY_MS,
+	download,
+	getValueHint,
+	isValidQRCodeString,
+} from './utils.js'
 
 describe('#getValueHint()', () => {
 	it.each([
@@ -51,5 +56,41 @@ describe('#isValidQRCodeString()', () => {
 		expect(isValidQRCodeString('90')).to.not.equal(true)
 		expect(isValidQRCodeString('1234567890')).to.not.equal(true)
 		expect(isValidQRCodeString('not-a-qr-code')).to.not.equal(true)
+	})
+})
+
+describe('#download()', () => {
+	afterEach(() => {
+		vi.useRealTimers()
+		vi.unstubAllGlobals()
+	})
+
+	it('keeps the blob URL alive until the download has started', () => {
+		vi.useFakeTimers()
+		const link = {
+			href: '',
+			setAttribute: vi.fn(),
+			click: vi.fn(),
+			remove: vi.fn(),
+		}
+		const revokeObjectURL = vi.fn()
+		vi.stubGlobal('document', {
+			createElement: () => link,
+			body: { appendChild: vi.fn() },
+		})
+		vi.stubGlobal('window', { URL: { revokeObjectURL } })
+
+		download('blob:store-backup', 'store-backup.zip')
+
+		expect(link.click).toHaveBeenCalledOnce()
+		expect(link.setAttribute).toHaveBeenCalledWith(
+			'download',
+			'store-backup.zip',
+		)
+		expect(revokeObjectURL).not.toHaveBeenCalled()
+
+		vi.advanceTimersByTime(BLOB_REVOKE_DELAY_MS)
+
+		expect(revokeObjectURL).toHaveBeenCalledWith('blob:store-backup')
 	})
 })
