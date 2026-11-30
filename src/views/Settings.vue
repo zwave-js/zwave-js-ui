@@ -2711,7 +2711,8 @@ export default {
 		},
 		differentKeys(obj) {
 			return () => {
-				const values = Object.values(obj)
+				// empty keys are not duplicates, they are just not set yet
+				const values = Object.values(obj).filter(Boolean)
 
 				// ensure there are no duplicates
 				return (
