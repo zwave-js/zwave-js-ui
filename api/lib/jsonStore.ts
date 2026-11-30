@@ -81,7 +81,7 @@ export class StorageHelper {
 		// sent after the floorplans lock is released, so a slow download doesn't hold it
 		if (res) {
 			res.set({
-				'Content-Type': 'application/json',
+				'Content-Type': 'application/zip',
 				'Content-Disposition': `attachment; filename="${backupFile}"`,
 			})
 
