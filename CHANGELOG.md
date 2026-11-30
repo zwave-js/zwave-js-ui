@@ -1,5 +1,26 @@
 # Changelog
 
+## [11.27.1](https://github.com/zwave-js/zwave-js-ui/compare/v11.27.0...v11.27.1) (2026-11-30)
+
+### ✨ Features
+
+* bump zwave-js@15.32.4 ([#4904](https://github.com/zwave-js/zwave-js-ui/issues/4904)) ([c39fc2c](https://github.com/zwave-js/zwave-js-ui/commit/c39fc2cc02683f599195ee4b6cab66d97bb56fb2))
+
+### 🐛 Bug Fixes
+
+* **api:** resolve STORE_DIR to an absolute path ([#4925](https://github.com/zwave-js/zwave-js-ui/issues/4925)) ([0dcf586](https://github.com/zwave-js/zwave-js-ui/commit/0dcf586e5b24508f6a475d4482e5df34e7529c8e))
+* **debug:** stream large debug captures and always clean up temp files ([#4847](https://github.com/zwave-js/zwave-js-ui/issues/4847)) ([c614fa8](https://github.com/zwave-js/zwave-js-ui/commit/c614fa85dd5069febc6aeaceb1ef1dc3c72939e9)), closes [#4845](https://github.com/zwave-js/zwave-js-ui/issues/4845)
+* floorplan follow-ups from the [#4877](https://github.com/zwave-js/zwave-js-ui/issues/4877) review (B.1) ([#4901](https://github.com/zwave-js/zwave-js-ui/issues/4901)) ([33dfff7](https://github.com/zwave-js/zwave-js-ui/commit/33dfff7439767a23ae011b4fa743650a8f2e4fa2)), closes [#4858](https://github.com/zwave-js/zwave-js-ui/issues/4858)
+* **ui:** accept SmartStart QR codes with trailing float artifact ([#4910](https://github.com/zwave-js/zwave-js-ui/issues/4910)) ([bc9c0d3](https://github.com/zwave-js/zwave-js-ui/commit/bc9c0d3351728cae67f9140022500a6ed0d944c4)), closes [#4909](https://github.com/zwave-js/zwave-js-ui/issues/4909)
+* **ui:** always show both ping directions in health check results ([#4799](https://github.com/zwave-js/zwave-js-ui/issues/4799)) ([cfd49b1](https://github.com/zwave-js/zwave-js-ui/commit/cfd49b11837e38e739fa561bc57b7242bedd3440)), closes [#3557](https://github.com/zwave-js/zwave-js-ui/issues/3557)
+* **ui:** persist Smart Start table page size and sort ([#4923](https://github.com/zwave-js/zwave-js-ui/issues/4923)) ([337fd30](https://github.com/zwave-js/zwave-js-ui/commit/337fd307184ddd405eab4aa3f8b1a24c12882818)), closes [#4917](https://github.com/zwave-js/zwave-js-ui/issues/4917)
+* **ui:** stop duplicating devices on every config load ([#4921](https://github.com/zwave-js/zwave-js-ui/issues/4921)) ([238a923](https://github.com/zwave-js/zwave-js-ui/commit/238a923340ecbf235b15bf8f69c615fc30baeca4)), closes [#4914](https://github.com/zwave-js/zwave-js-ui/issues/4914)
+* **zniffer:** show correct route direction for direct frames ([#4862](https://github.com/zwave-js/zwave-js-ui/issues/4862)) ([406ad24](https://github.com/zwave-js/zwave-js-ui/commit/406ad2442658dea54035a0b2a196b691b015b3bb)), closes [#4116](https://github.com/zwave-js/zwave-js-ui/issues/4116)
+
+### 📚 Documentation
+
+* clarify STORE_DIR setup for npm installs ([#4918](https://github.com/zwave-js/zwave-js-ui/issues/4918)) ([3024c14](https://github.com/zwave-js/zwave-js-ui/commit/3024c14eaf1e8837729a1e0d2f09175c1116e74b)), closes [#4908](https://github.com/zwave-js/zwave-js-ui/issues/4908)
+
 ## [11.27.0](https://github.com/zwave-js/zwave-js-ui/compare/v11.26.2...v11.27.0) (2026-11-16)
 
 ### ✨ Features
