@@ -570,8 +570,7 @@ export default {
 						continue
 					}
 
-					const className =
-						v.commandClassName + ' v' + v.commandClassVersion
+					const className = `${v.commandClassName} (${v.commandClass}) v${v.commandClassVersion}`
 					if (!groups[className]) {
 						if (v.commandClassName === 'Configuration') {
 							addConfiguration = false
@@ -583,7 +582,8 @@ export default {
 
 				// add empty confgiguration CC group
 				if (addConfiguration) {
-					groups.Configuration = []
+					groups[`Configuration (${CommandClasses.Configuration})`] =
+						[]
 				}
 
 				return groups
