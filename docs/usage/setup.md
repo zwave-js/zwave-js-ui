@@ -49,6 +49,7 @@ Properties of a **valueId configuration**:
 - **Parse receive**: Enable this to allow users to specify a custom `function(value,valueId,node,logger)` to parse the value received via MQTT. The function must be sync
 - **Enable Poll**: Enable poll of this value by using Z-Wave JS [pollValue](https://zwave-js.github.io/node-zwave-js/#/api/node?id=pollvalue)
 - **Poll interval**: Seconds between two poll requests
+- **Enable discovery**: Only for Configuration CC values. Enables or disables this entity by default in Home Assistant discovery, overriding the Home Assistant **Enable Configuration CC entities** setting. Leave it on **Use global setting** to follow it. Home Assistant only applies it to entities it has not registered yet
 
 ### Scheduled Jobs
 
@@ -69,6 +70,7 @@ Store:
 - **Enabled**: Enable/Disable scheduled backups of store
 - **Cron**: Cron expression to schedule the backup
 - **Max backup files**: Number of backups to keep in storage
+- **Floorplans**: Include floorplans (maps, background pictures and node placements) in the backup, scheduled or made from the Store page. On by default. Pictures are stored uncompressed, so each backup grows by their total size. Restoring a backup that has floorplans replaces all current ones; restoring one without them (made with this option off, or before floorplans existed) keeps the current ones. If a restore is interrupted (e.g. a power cut), the floorplans from before it are kept in a `floorplans.old-<id>` folder next to `floorplans` in the store, and a warning is logged at startup; rename it back to `floorplans` if your maps are missing. Node placements are tied to the Z-Wave network's home ID, so after moving to a new network (not an NVM restore onto a replacement stick) old placements stay in the file without a node to show
 
 NVM:
 
@@ -280,6 +282,7 @@ Enable this to use Z-Wave JS UI as only a Control Panel
 - **Discovery Prefix**: The prefix to use to send MQTT discovery messages to Home Assistant
 - **Retain Discovery**: Set retain flag to true in discovery messages
 - **Use node location as suggested area**: Adds the node `Location` to the Home Assistant MQTT discovery `device.suggested_area` field
+- **Enable Configuration CC entities**: Set `enabled_by_default: true` in the discovery payloads of Configuration CC entities, which are disabled by default. The per-value **Enable discovery** flag in [Device values configuration](/usage/setup?id=device-values-configuration) overrides this. Home Assistant only applies it to entities it has not registered yet
 - **Manual Discovery**: Don't automatically send the discovery payloads when a device is discovered
 - **Entity name template**: Custom Entity name based on placeholders. Default is `%ln_%o`
   - `%ln`: Node location with name `<location-?><name>`
@@ -427,7 +430,7 @@ The external settings file should be a JSON file with the following structure:
 
 **Driver Presets** (driver-only):
 
-- `presets` (string[]): Array of preset names to apply (e.g., `["zniffer"]`)
+- `presets` (string[]): Array of preset names to apply (e.g., `["SAFE_MODE"]`). Presets are deep merged over the other settings, so a preset only overrides the options it sets.
 
 > [!NOTE]
 > Settings marked as "driver-only" are passed directly to the Z-Wave JS driver and have no corresponding UI configuration. They can only be configured through the external settings file.

@@ -430,6 +430,14 @@
 									v-model.number="newBackup.storeKeep"
 								></v-text-field>
 							</v-col>
+							<v-col cols="12" sm="6">
+								<v-switch
+									hint="Include floorplans (maps, background pictures and node placements) in scheduled and manual backups. Pictures are stored as they are, so each backup grows by their total size"
+									persistent-hint
+									label="Floorplans"
+									v-model="newBackup.storeFloorPlans"
+								></v-switch>
+							</v-col>
 						</v-row>
 
 						<v-divider />
@@ -2123,6 +2131,19 @@
 											hint="Adds Home Assistant MQTT discovery device.suggested_area using the node Location field."
 											v-model="
 												newGateway.useLocationAsSuggestedArea
+											"
+											persistent-hint
+										></v-switch>
+									</v-col>
+									<v-col
+										cols="6"
+										v-if="newGateway.hassDiscovery"
+									>
+										<v-switch
+											label="Enable Configuration CC entities"
+											hint="Enable Configuration CC entities by default. Home Assistant applies this only to newly added entities. Can be overridden per value in Gateway values"
+											v-model="
+												newGateway.ccConfigEnabledByDefault
 											"
 											persistent-hint
 										></v-switch>

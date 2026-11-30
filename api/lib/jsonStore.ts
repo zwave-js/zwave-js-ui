@@ -2,6 +2,7 @@ import jsonFile from 'jsonfile'
 import { storeBackupsDir, storeDir } from '../config/app.ts'
 import type { StoreFile, StoreKeys } from '../config/store.ts'
 import { module } from './logger.ts'
+import floorPlans, { type BackupFile } from './FloorPlans.ts'
 import { recursive as merge } from 'merge'
 import { createReadStream, createWriteStream, existsSync } from 'node:fs'
 import { readdir, rename, rm } from 'node:fs/promises'
@@ -56,17 +57,57 @@ export class StorageHelper {
 		return this._store
 	}
 
-	async backup(res?: Response): Promise<string> {
+	/**
+	 * Zip the store files, streaming the zip to `res` too when given.
+	 * `includeFloorPlans: false` leaves the floorplans out.
+	 */
+	async backup({
+		res,
+		includeFloorPlans = true,
+	}: { res?: Response; includeFloorPlans?: boolean } = {}): Promise<string> {
 		const backupFile = `${STORE_BACKUP_PREFIX}${fileDate()}.zip`
-
 		await ensureDir(storeBackupsDir)
-
 		const backupPath = joinPath(storeBackupsDir, backupFile)
+		const zip = (floorPlanFiles: BackupFile[]) =>
+			this.writeZip(backupPath, floorPlanFiles)
+		if (!includeFloorPlans) {
+			logger.info('Floorplans left out of the store backup (setting off)')
+			await zip([])
+		} else {
+			// the floorplans can't change while their files are being zipped
+			await floorPlans.withBackupFiles(zip)
+		}
 
+		// sent after the floorplans lock is released, so a slow download doesn't hold it
+		if (res) {
+			res.set({
+				'Content-Type': 'application/json',
+				'Content-Disposition': `attachment; filename="${backupFile}"`,
+			})
+
+			await pipeline(createReadStream(backupPath), res)
+		}
+
+		return backupFile
+	}
+
+	private async writeZip(
+		backupPath: string,
+		floorPlanFiles: BackupFile[],
+	): Promise<void> {
 		// backup zwavejs files too
 		const entries: ZipEntry[] = (await readdir(storeDir))
 			.filter((file) => file.endsWith('.jsonl'))
 			.map((file) => ({ path: joinPath(storeDir, file), name: file }))
+
+		// pictures are already compressed: store them as they are
+		for (const { name, file } of floorPlanFiles) {
+			entries.push({
+				path: file,
+				name: `floorplans/${name}`,
+				store: name.startsWith('images/'),
+			})
+		}
 
 		for (const model in this.config) {
 			const config: StoreFile = this.config[model]
@@ -88,17 +129,6 @@ export class StorageHelper {
 			await rm(tmpPath, { force: true })
 			throw error
 		}
-
-		if (res) {
-			res.set({
-				'Content-Type': 'application/json',
-				'Content-Disposition': `attachment; filename="${backupFile}"`,
-			})
-
-			await pipeline(createReadStream(backupPath), res)
-		}
-
-		return backupFile
 	}
 
 	private async _getFile(config: StoreFile) {

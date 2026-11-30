@@ -17,6 +17,23 @@ export function copy(o) {
 
 export function noop() {}
 
+/** Escape text for use inside HTML */
+export function escapeHtml(value) {
+	const entities = {
+		'&': '&amp;',
+		'<': '&lt;',
+		'>': '&gt;',
+		'"': '&quot;',
+		"'": '&#39;',
+	}
+	return value.replace(/[&<>"']/g, (character) => entities[character])
+}
+
+/** "1 node", "3 nodes" */
+export function plural(count, word, many = `${word}s`) {
+	return `${count} ${count === 1 ? word : many}`
+}
+
 export function wait(ms) {
 	return new Promise((r) => setTimeout(r, ms))
 }
@@ -106,6 +123,21 @@ export function validDsk(dsk) {
 	return isValidDSK(dsk) || 'Code not valid'
 }
 
+/**
+ * Returns true when a string has the shape of a Z-Wave SmartStart QR code that
+ * zwave-js accepts. The header, checksum and DSK must be digits; characters
+ * after the DSK are tolerated because zwave-js 15.32.4 accepts a float
+ * artifact in the application version of some Heatit Z-TRM6 labels.
+ */
+export function isValidQRCodeString(value) {
+	return (
+		!!value &&
+		value.startsWith('90') &&
+		value.length > 52 &&
+		/^90\d{50}/.test(value)
+	)
+}
+
 export function jsonToList(obj, options = {}, level = 0) {
 	if (obj === null || obj === undefined) {
 		return ''
@@ -182,6 +214,33 @@ export function getBatteryDescription(node) {
 		: 'Unknown battery level'
 }
 
+export function getValueHint(valueId) {
+	const { description, list, allowManualEntry, min, max, step } = valueId
+	const parts = []
+
+	// list states already describe the value, unless a custom one can be typed
+	if (!list || allowManualEntry) {
+		if (valueId.default !== undefined) {
+			parts.push(`default: ${valueId.default}`)
+		}
+		if (min !== max) {
+			if (min !== undefined) parts.push(`min: ${min}`)
+			if (max !== undefined) parts.push(`max: ${max}`)
+		}
+		// a step of 1 is the norm for integers, only show unusual ones
+		if (step !== undefined && step !== 1) {
+			parts.push(`step: ${step}`)
+		}
+	}
+
+	let range = parts.join(', ')
+	if (range) {
+		range = `(${range.charAt(0).toUpperCase()}${range.slice(1)})`
+	}
+
+	return [description, range].filter(Boolean).join(' ')
+}
+
 export function isUndef(v) {
 	return v === undefined || v === null || v === ''
 }
@@ -220,16 +279,14 @@ export function getRoute(item, withRssi = false) {
 	}
 
 	const repRSSI = item.repeaterRSSI || []
-	const dir = item.direction === 'inbound' ? '←' : '→'
+	// direct frames have no direction, show them as source → destination
+	const inbound = item.direction === 'inbound'
+	const dir = inbound ? '←' : '→'
 	const hop = item.hop !== undefined ? item.hop : -1
 	const route = [
-		item.direction === 'outbound'
-			? item.sourceNodeId
-			: item.destinationNodeId,
+		inbound ? item.destinationNodeId : item.sourceNodeId,
 		...(item.repeaters || []),
-		item.direction === 'outbound'
-			? item.destinationNodeId
-			: item.sourceNodeId,
+		inbound ? item.sourceNodeId : item.destinationNodeId,
 	].map(
 		(r, i) =>
 			`${r}${

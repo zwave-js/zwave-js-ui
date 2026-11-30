@@ -12,6 +12,7 @@ import jsonStore from './lib/jsonStore.ts'
 import { streamZip, type ZipEntry } from './lib/zip.ts'
 import * as loggers from './lib/logger.ts'
 import { logContainer } from './lib/logger.ts'
+import { loadCertKey } from './lib/tlsCert.ts'
 import MqttClient from './lib/MqttClient.ts'
 import SocketManager from './lib/SocketManager.ts'
 import type { CallAPIResult, ZwaveConfig } from './lib/ZwaveClient.ts'
@@ -23,7 +24,10 @@ import rateLimit from 'express-rate-limit'
 import session from 'express-session'
 import type { Server as HttpServer } from 'node:http'
 import { createServer as createHttpServer } from 'node:http'
-import { createServer as createHttpsServer } from 'node:https'
+import {
+	createServer as createHttpsServer,
+	Server as HttpsServer,
+} from 'node:https'
 import jwt from 'jsonwebtoken'
 import path from 'node:path'
 import sessionStore from 'session-file-store'
@@ -49,6 +53,8 @@ import {
 } from './lib/SocketEvents.ts'
 import * as utils from './lib/utils.ts'
 import backupManager from './lib/BackupManager.ts'
+import floorPlans from './lib/FloorPlans.ts'
+import floorPlansRouter from './routes/floorPlans.ts'
 import {
 	getExternallyManagedPaths,
 	loadExternalSettings,
@@ -67,7 +73,6 @@ import {
 	mkdtemp,
 	cp,
 } from 'node:fs/promises'
-import { generate } from 'selfsigned'
 import type { ZnifferConfig } from './lib/ZnifferManager.ts'
 import ZnifferManager from './lib/ZnifferManager.ts'
 import { getAllNamedScaleGroups, getAllSensors } from '@zwave-js/core'
@@ -81,8 +86,6 @@ import {
 	isTrustedSocket,
 	startTrustedListener,
 } from './lib/trustedListener.ts'
-
-const createCertificate = promisify(generate)
 
 declare module 'express-session' {
 	export interface SessionData {
@@ -275,6 +278,8 @@ export async function startServer(port: number | string, host?: string) {
 	// as the really first thing setup loggers so all logs will go to file if specified in settings
 	setupLogging(settings)
 
+	await floorPlans.warnLeftovers()
+
 	configureTrustProxy()
 
 	const httpsEnabled = process.env.HTTPS || settings?.gateway?.https
@@ -282,7 +287,11 @@ export async function startServer(port: number | string, host?: string) {
 	if (httpsEnabled) {
 		if (!sslDisabled()) {
 			logger.info('HTTPS is enabled. Loading cert and keys')
-			const { cert, key } = await loadCertKey()
+			const { cert, key } = await loadCertKey(
+				storeDir,
+				process.env.SSL_CERTIFICATE,
+				process.env.SSL_KEY,
+			)
 
 			if (cert && key) {
 				server = createHttpsServer(
@@ -315,7 +324,7 @@ export async function startServer(port: number | string, host?: string) {
 			typeof addr === 'string' ? 'pipe ' + addr : 'port ' + addr?.port
 		logger.info(
 			`Listening on ${bind}${host ? 'host ' + host : ''} protocol ${
-				httpsEnabled ? 'HTTPS' : 'HTTP'
+				server instanceof HttpsServer ? 'HTTPS' : 'HTTP'
 			}`,
 		)
 	})
@@ -411,55 +420,6 @@ async function getSnippets() {
 async function getSafePath(req: Request | string, resolveReal = true) {
 	const reqPath = typeof req === 'string' ? req : req.query.path
 	return utils.resolveSafeStorePath(reqPath, storeDir, resolveReal)
-}
-
-async function loadCertKey(): Promise<{
-	cert: string
-	key: string
-}> {
-	const certFile =
-		process.env.SSL_CERTIFICATE || utils.joinPath(storeDir, 'cert.pem')
-	const keyFile = process.env.SSL_KEY || utils.joinPath(storeDir, 'key.pem')
-
-	let key: string
-	let cert: string
-
-	try {
-		cert = await readFile(certFile, 'utf8')
-		key = await readFile(keyFile, 'utf8')
-	} catch (error) {
-		// noop
-	}
-
-	if (!cert || !key) {
-		logger.info(
-			'Cert and key not found in store, generating fresh new ones...',
-		)
-
-		try {
-			const result = await createCertificate([], {
-				days: 99999,
-				keySize: 2048,
-			})
-
-			key = result.private
-			cert = result.cert
-
-			// restrict the private key (and cert) to the owner so a permissive
-			// umask can't leave the self-signed TLS key world/group-readable
-			await writeFile(utils.joinPath(storeDir, 'key.pem'), key, {
-				mode: 0o600,
-			})
-			await writeFile(utils.joinPath(storeDir, 'cert.pem'), cert, {
-				mode: 0o600,
-			})
-			logger.info('New cert and key created')
-		} catch (error) {
-			logger.error('Error creating cert and key for HTTPS', error)
-		}
-	}
-
-	return { cert, key }
 }
 
 function setupLogging(settings: { gateway: utils.DeepPartial<GatewayConfig> }) {
@@ -2119,7 +2079,10 @@ app.get(
 	isAuthenticated,
 	async function (req, res) {
 		try {
-			await jsonStore.backup(res)
+			await jsonStore.backup({
+				res,
+				includeFloorPlans: backupManager.storeFloorPlans,
+			})
 		} catch (error) {
 			failDownload(res, 'Store backup download', error, () =>
 				res.status(500).send({
@@ -2137,6 +2100,8 @@ app.post(
 	async function (req, res) {
 		let file: any
 		let isRestore = false
+		// set when the store was restored but its floorplans were not
+		let warning: string | undefined
 		try {
 			// read files from request
 			await multerPromise(multerUpload, req, res)
@@ -2156,11 +2121,35 @@ app.post(
 				try {
 					await extract(file.path, { dir: stageDir })
 					await utils.assertNoEscapingSymlinks(stageDir, stageDir)
+					// floorplans are replaced, not merged, and only once the
+					// rest of the store is in, so a failed copy leaves them as
+					// they were
+					const stagedFloorPlans = path.join(stageDir, 'floorplans')
+					const hasFloorPlans = await stat(stagedFloorPlans).then(
+						(s) => s.isDirectory(),
+						() => false,
+					)
 					await cp(stageDir, storeDir, {
 						recursive: true,
 						// keep in-store links (e.g. *_current.log) as links, don't copy their targets
 						verbatimSymlinks: true,
+						filter: (src) => src !== stagedFloorPlans,
 					})
+					if (!hasFloorPlans) {
+						logger.info(
+							'The restored backup has no floorplans, the current ones are kept',
+						)
+					} else {
+						try {
+							await floorPlans.restoreFrom(stagedFloorPlans)
+						} catch (error) {
+							logger.error(
+								`Store restored without its floorplans: ${error.message}`,
+								error,
+							)
+							warning = `Store restored, but the floorplans were not (the current ones are kept): ${error.message}`
+						}
+					}
 				} finally {
 					await rm(stageDir, { recursive: true, force: true })
 				}
@@ -2171,8 +2160,16 @@ app.post(
 				await rename(file.path, destinationPath)
 			}
 
-			res.json({ success: true })
+			res.json(
+				warning
+					? { success: true, message: warning }
+					: { success: true },
+			)
 		} catch (err) {
+			logger.error(
+				`Store ${isRestore ? 'restore' : 'upload'} failed: ${err.message}`,
+				err,
+			)
 			res.json({ success: false, message: err.message })
 		}
 
@@ -2181,6 +2178,8 @@ app.post(
 		}
 	},
 )
+
+app.use('/api/floorplans', floorPlansRouter(isAuthenticated))
 
 app.get(
 	'/api/snippet',

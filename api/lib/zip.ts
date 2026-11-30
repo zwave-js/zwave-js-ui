@@ -3,7 +3,11 @@ import { once } from 'node:events'
 import { createReadStream, type ReadStream, type WriteStream } from 'node:fs'
 import { pipeline } from 'node:stream/promises'
 
-export type ZipEntry = { name: string } & ({ path: string } | { data: string })
+/** `store` adds the entry without compression */
+export type ZipEntry = { name: string; store?: boolean } & (
+	| { path: string }
+	| { data: string }
+)
 
 /**
  * Stream a zip of `entries` into `output` and resolve with its size in bytes.
@@ -25,6 +29,10 @@ export async function streamZip(
 
 	try {
 		for (const entry of entries) {
+			const data: archiver.ZipEntryData = {
+				name: entry.name,
+				store: entry.store,
+			}
 			const processed = once(archive, 'entry')
 			let file: ReadStream | undefined
 			if ('path' in entry) {
@@ -32,9 +40,9 @@ export async function streamZip(
 				// archiver pipes sources without forwarding their errors
 				file.on('error', (error) => archive.destroy(error))
 				files.push(file)
-				archive.append(file, { name: entry.name })
+				archive.append(file, data)
 			} else {
-				archive.append(entry.data, { name: entry.name })
+				archive.append(entry.data, data)
 			}
 			// the next file is opened only once this one is in the zip and closed, so a long list holds one descriptor at a time
 			await Promise.race([processed, streaming])
