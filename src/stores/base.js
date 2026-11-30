@@ -595,6 +595,9 @@ const useBaseStore = defineStore('base', {
 			if (!this.gateway.values) this.gateway.values = []
 
 			if (devices) {
+				// replace, don't append: init runs on every config load
+				const list = []
+
 				// devices is an object where key is the device ID and value contains
 				// device information
 				for (const k in devices) {
@@ -612,8 +615,10 @@ const useBaseStore = defineStore('base', {
 
 					d.values = values
 
-					this.devices.push(d)
+					list.push(d)
 				}
+
+				this.devices = list
 			}
 		},
 		init(data) {
