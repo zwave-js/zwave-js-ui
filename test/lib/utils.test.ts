@@ -20,6 +20,7 @@ import {
 	isValidNodeIdString,
 	isValidOperation,
 	applyOperation,
+	parseSecurityKeys,
 } from '../../api/lib/utils.ts'
 
 declare let process: NodeJS.Process & {
@@ -353,6 +354,68 @@ describe('#utils', () => {
 		})
 		it('returns the value on a non-finite result (divide by zero)', () => {
 			expect(applyOperation(100, '/0')).to.equal(100)
+		})
+	})
+
+	describe('#parseSecurityKeys()', () => {
+		type Config = Parameters<typeof parseSecurityKeys>[0]
+		type Options = Parameters<typeof parseSecurityKeys>[1]
+		const KEY_A = 'a'.repeat(32)
+		const KEY_B = 'b'.repeat(32)
+		const envKeys = [
+			'NETWORK_KEY',
+			'KEY_S2_Authenticated',
+			'KEY_LR_S2_Authenticated',
+			'KEY_LR_S2_AccessControl',
+		]
+
+		afterEach(() => {
+			for (const k of envKeys) delete process.env[k]
+		})
+
+		it('reads KEY_LR_* env vars with no persisted Long Range keys', () => {
+			process.env.KEY_LR_S2_Authenticated = KEY_A
+			process.env.KEY_LR_S2_AccessControl = KEY_B
+			const config: Config = {}
+			const options: Options = {}
+
+			parseSecurityKeys(config, options)
+
+			expect(config.securityKeysLongRange).to.deep.equal({
+				S2_Authenticated: KEY_A,
+				S2_AccessControl: KEY_B,
+			})
+			expect(options.securityKeysLongRange).to.deep.equal({
+				S2_Authenticated: Buffer.from(KEY_A, 'hex'),
+				S2_AccessControl: Buffer.from(KEY_B, 'hex'),
+			})
+		})
+
+		it('lets KEY_LR_* env vars override persisted Long Range keys', () => {
+			process.env.KEY_LR_S2_Authenticated = KEY_B
+			const config: Config = {
+				securityKeysLongRange: { S2_Authenticated: KEY_A },
+			}
+			const options: Options = {}
+
+			parseSecurityKeys(config, options)
+
+			expect(options.securityKeysLongRange).to.deep.equal({
+				S2_Authenticated: Buffer.from(KEY_B, 'hex'),
+			})
+		})
+
+		it('reads KEY_* env vars with no persisted keys', () => {
+			process.env.KEY_S2_Authenticated = KEY_A
+			const config: Config = {}
+			const options: Options = {}
+
+			parseSecurityKeys(config, options)
+
+			expect(options.securityKeys).to.deep.equal({
+				S2_Authenticated: Buffer.from(KEY_A, 'hex'),
+			})
+			expect(options.securityKeysLongRange).to.deep.equal({})
 		})
 	})
 })
