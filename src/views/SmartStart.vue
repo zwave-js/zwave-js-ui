@@ -83,11 +83,7 @@
 
 			<template #[`item.protocol`]="{ item }">
 				<v-btn
-					v-if="
-						item.supportedProtocols?.includes(
-							Protocols.ZWaveLongRange,
-						)
-					"
+					v-if="canSwitchProtocol(item)"
 					@click="toggleProtocol(item)"
 					:disabled="!!item.nodeId"
 					density="compact"
@@ -101,7 +97,7 @@
 					:color="getProtocolColor(item)"
 					>{{ getProtocol(item) }}</v-btn
 				>
-				<span class="text-caption" v-else> Z-Wave </span>
+				<span class="text-caption" v-else>{{ getProtocol(item) }}</span>
 			</template>
 
 			<template #[`item.securityClasses.s2AccessControl`]="{ item }">
@@ -236,6 +232,8 @@ import {
 	securityClassesToArray,
 	getProtocol,
 	getProtocolColor,
+	canSwitchProtocol,
+	getSupportedProtocols,
 } from '../lib/utils.js'
 import useBaseStore from '../stores/base.js'
 import InstancesMixin from '../mixins/InstancesMixin.js'
@@ -377,6 +375,7 @@ export default {
 			this.showInfoTooltip = false
 		},
 		getProtocol,
+		canSwitchProtocol,
 		getProtocolColor(node) {
 			return getProtocolColor(node, this.app.currentTheme)
 		},
@@ -522,9 +521,7 @@ export default {
 						key: 'protocol',
 						items: protocolsItems,
 						disabled:
-							existingItem &&
-							(!existingItem.supportedProtocols ||
-								existingItem.supportedProtocols.length < 2),
+							existingItem && !canSwitchProtocol(existingItem),
 						hint: 'Inclusion protocol to use',
 						default: existingItem
 							? existingItem.protocol
@@ -653,6 +650,8 @@ export default {
 					...item,
 					status: !item.status,
 					protocol: item.protocol ?? Protocols.ZWave,
+					// pinned so switching an inferred LR entry to Z-Wave keeps it switchable
+					supportedProtocols: getSupportedProtocols(item),
 					securityClasses: parseSecurityClasses(
 						item.securityClasses,
 						false,
