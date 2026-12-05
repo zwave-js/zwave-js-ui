@@ -256,15 +256,24 @@ export function getProtocol(node) {
 	}
 }
 
+/** Protocols supported by a SmartStart provisioning entry */
+export function getSupportedProtocols(entry) {
+	// entries added by other clients (e.g. Home Assistant) have no supportedProtocols:
+	// an LR entry supports both, since LR devices also support Z-Wave Classic
+	return (
+		entry.supportedProtocols ??
+		(entry.protocol === Protocols.ZWaveLongRange
+			? [Protocols.ZWave, Protocols.ZWaveLongRange]
+			: [Protocols.ZWave])
+	)
+}
+
 /** Whether a SmartStart provisioning entry can switch between Z-Wave and Z-Wave LR */
 export function canSwitchProtocol(entry) {
-	// entries added by other clients (e.g. Home Assistant) have no supportedProtocols
-	if (!entry.supportedProtocols) {
-		return entry.protocol === Protocols.ZWaveLongRange
-	}
+	const supported = getSupportedProtocols(entry)
 	return (
-		entry.supportedProtocols.includes(Protocols.ZWave) &&
-		entry.supportedProtocols.includes(Protocols.ZWaveLongRange)
+		supported.includes(Protocols.ZWave) &&
+		supported.includes(Protocols.ZWaveLongRange)
 	)
 }
 

@@ -233,6 +233,7 @@ import {
 	getProtocol,
 	getProtocolColor,
 	canSwitchProtocol,
+	getSupportedProtocols,
 } from '../lib/utils.js'
 import useBaseStore from '../stores/base.js'
 import InstancesMixin from '../mixins/InstancesMixin.js'
@@ -649,6 +650,8 @@ export default {
 					...item,
 					status: !item.status,
 					protocol: item.protocol ?? Protocols.ZWave,
+					// pinned so switching an inferred LR entry to Z-Wave keeps it switchable
+					supportedProtocols: getSupportedProtocols(item),
 					securityClasses: parseSecurityClasses(
 						item.securityClasses,
 						false,
