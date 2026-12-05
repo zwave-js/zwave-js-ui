@@ -83,7 +83,7 @@ describe('POST /api/debug/stop', () => {
 
 		expect(res.headers.get('content-type')).toBe('application/zip')
 		expect(res.headers.get('content-disposition')).toMatch(
-			/^attachment; filename="zwave-debug-.+\.zip"$/,
+			/^attachment; filename="zwave-debug-\d{14}\.zip"$/,
 		)
 		const body = Buffer.from(await res.arrayBuffer())
 		expect(body.subarray(0, 2).toString()).toBe('PK')

@@ -14,6 +14,7 @@ import { basename, join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { inflateRawSync } from 'node:zlib'
 import { Writable } from 'node:stream'
+import { fileDate } from '../../api/lib/utils.ts'
 import type ZWaveClient from '../../api/lib/ZwaveClient.ts'
 import type DebugManager from '../../api/lib/DebugManager.ts'
 import type { ModuleLogger } from '../../api/lib/logger.ts'
@@ -115,7 +116,8 @@ describe('DebugManager', () => {
 		logLargeCapture()
 		logger.debug('last line before stop')
 
-		const uiLogName = `ui-logs-${(debugManager as any).session.startTime.toISOString()}.log`
+		const timestamp = fileDate((debugManager as any).session.startTime)
+		const uiLogName = `ui-logs-${timestamp}.log`
 
 		const chunks: Buffer[] = []
 		const output = new Writable({
@@ -131,6 +133,9 @@ describe('DebugManager', () => {
 
 		const zip = Buffer.concat(chunks)
 		expect(zip.length).toBeGreaterThan(CAPTURE_BYTES)
+		// ISO timestamps carry ':', which Windows can't extract
+		expect(zip.includes(uiLogName)).toBe(true)
+		expect(zip.includes(`driver-logs-${timestamp}.log`)).toBe(true)
 		// the log backlog was flushed before the transport was detached
 		expect(readZipEntry(zip, uiLogName)).toContain('last line before stop')
 		expect(debugManager.isSessionActive()).toBe(false)
