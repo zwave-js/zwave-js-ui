@@ -32,9 +32,44 @@ describe('getRoute', () => {
 	})
 })
 
-describe('canSwitchProtocol', () => {
-	const { ZWave, ZWaveLongRange } = Protocols
+const { ZWave, ZWaveLongRange } = Protocols
 
+describe('getSupportedProtocols', () => {
+	it('returns the stored list when present', () => {
+		expect(
+			getSupportedProtocols({
+				protocol: ZWaveLongRange,
+				supportedProtocols: [ZWaveLongRange],
+			}),
+		).toEqual([ZWaveLongRange])
+	})
+
+	it('infers both protocols for LR entries without a list', () => {
+		expect(getSupportedProtocols({ protocol: ZWaveLongRange })).toEqual([
+			ZWave,
+			ZWaveLongRange,
+		])
+		expect(
+			getSupportedProtocols({
+				protocol: ZWaveLongRange,
+				supportedProtocols: null,
+			}),
+		).toEqual([ZWave, ZWaveLongRange])
+	})
+
+	it('defaults to Z-Wave Classic for other entries without a list', () => {
+		expect(getSupportedProtocols({ protocol: ZWave })).toEqual([ZWave])
+		expect(
+			getSupportedProtocols({
+				protocol: ZWave,
+				supportedProtocols: null,
+			}),
+		).toEqual([ZWave])
+		expect(getSupportedProtocols({})).toEqual([ZWave])
+	})
+})
+
+describe('canSwitchProtocol', () => {
 	it('allows switching when both protocols are supported', () => {
 		expect(
 			canSwitchProtocol({
@@ -42,6 +77,7 @@ describe('canSwitchProtocol', () => {
 				supportedProtocols: [ZWave, ZWaveLongRange],
 			}),
 		).toBe(true)
+		expect(canSwitchProtocol({ protocol: ZWaveLongRange })).toBe(true)
 	})
 
 	it('blocks switching when only one protocol is supported', () => {
@@ -54,17 +90,7 @@ describe('canSwitchProtocol', () => {
 				supportedProtocols: [ZWaveLongRange],
 			}),
 		).toBe(false)
-	})
-
-	it('allows switching LR entries without supportedProtocols', () => {
-		expect(canSwitchProtocol({ protocol: ZWaveLongRange })).toBe(true)
-	})
-
-	it('blocks switching Z-Wave entries without supportedProtocols', () => {
 		expect(canSwitchProtocol({ protocol: ZWave })).toBe(false)
-		expect(
-			canSwitchProtocol({ protocol: ZWave, supportedProtocols: null }),
-		).toBe(false)
 	})
 
 	it('blocks switching when supportedProtocols lacks one protocol', () => {
@@ -87,42 +113,12 @@ describe('canSwitchProtocol', () => {
 
 	it('keeps an inferred LR entry switchable after switching to Z-Wave', () => {
 		const entry = { protocol: ZWaveLongRange }
+		// mirrors the supportedProtocols pinning in SmartStart.vue parseItems
 		const switched = {
 			...entry,
 			supportedProtocols: getSupportedProtocols(entry),
 			protocol: ZWave,
 		}
 		expect(canSwitchProtocol(switched)).toBe(true)
-	})
-})
-
-describe('getSupportedProtocols', () => {
-	const { ZWave, ZWaveLongRange } = Protocols
-
-	it('returns the stored list when present', () => {
-		expect(
-			getSupportedProtocols({
-				protocol: ZWave,
-				supportedProtocols: [ZWaveLongRange],
-			}),
-		).toEqual([ZWaveLongRange])
-	})
-
-	it('infers both protocols for LR entries without a list', () => {
-		expect(getSupportedProtocols({ protocol: ZWaveLongRange })).toEqual([
-			ZWave,
-			ZWaveLongRange,
-		])
-		expect(
-			getSupportedProtocols({
-				protocol: ZWaveLongRange,
-				supportedProtocols: null,
-			}),
-		).toEqual([ZWave, ZWaveLongRange])
-	})
-
-	it('defaults to Z-Wave Classic for other entries without a list', () => {
-		expect(getSupportedProtocols({ protocol: ZWave })).toEqual([ZWave])
-		expect(getSupportedProtocols({})).toEqual([ZWave])
 	})
 })
