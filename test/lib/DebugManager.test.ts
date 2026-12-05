@@ -116,9 +116,8 @@ describe('DebugManager', () => {
 		logLargeCapture()
 		logger.debug('last line before stop')
 
-		// a ':' would make the entry unextractable on Windows
-		const uiLogName = `ui-logs-${fileDate((debugManager as any).session.startTime)}.log`
-		expect(uiLogName).toMatch(/^ui-logs-\d{14}\.log$/)
+		const timestamp = fileDate((debugManager as any).session.startTime)
+		const uiLogName = `ui-logs-${timestamp}.log`
 
 		const chunks: Buffer[] = []
 		const output = new Writable({
@@ -134,6 +133,9 @@ describe('DebugManager', () => {
 
 		const zip = Buffer.concat(chunks)
 		expect(zip.length).toBeGreaterThan(CAPTURE_BYTES)
+		// ISO timestamps carry ':', which Windows can't extract
+		expect(zip.includes(uiLogName)).toBe(true)
+		expect(zip.includes(`driver-logs-${timestamp}.log`)).toBe(true)
 		// the log backlog was flushed before the transport was detached
 		expect(readZipEntry(zip, uiLogName)).toContain('last line before stop')
 		expect(debugManager.isSessionActive()).toBe(false)
