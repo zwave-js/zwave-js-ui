@@ -39,9 +39,10 @@
       "enabled": false
     },
     {
-      // Raised by hand together with engines.node, so skip the @tsconfig/nodeX -> nodeY replacement PRs
+      // Raise by hand together with engines.node. Blocks the @tsconfig/nodeX -> nodeY
+      // replacement PRs from Renovate's replacements preset.
       "matchPackageNames": ["@tsconfig/node**"],
-      "matchUpdateTypes": ["major", "replacement"],
+      "matchUpdateTypes": ["replacement"],
       "enabled": false
     },
     {
