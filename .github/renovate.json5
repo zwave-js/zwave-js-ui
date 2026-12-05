@@ -39,13 +39,20 @@
       "enabled": false
     },
     {
+      // Raised by hand together with engines.node, so skip the @tsconfig/nodeX -> nodeY replacement PRs
+      "matchPackageNames": ["@tsconfig/node**"],
+      "matchUpdateTypes": ["major", "replacement"],
+      "enabled": false
+    },
+    {
       // zwave-js is bumped by update-dep.yml, dispatched by the zwave-js-assistant bot on each release
       "matchPackageNames": ["zwave-js"],
       "enabled": false
     },
     {
-      // Base images stay pinned to a digest
-      "matchManagers": ["dockerfile", "docker-compose"],
+      // Base images stay pinned to a digest. Not the docker-compose files: users copy
+      // them as templates, and a digest would freeze their image.
+      "matchManagers": ["dockerfile"],
       "pinDigests": true
     },
     {
