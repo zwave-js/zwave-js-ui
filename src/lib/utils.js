@@ -256,6 +256,18 @@ export function getProtocol(node) {
 	}
 }
 
+/** Whether a SmartStart provisioning entry can switch between Z-Wave and Z-Wave LR */
+export function canSwitchProtocol(entry) {
+	// entries added by other clients (e.g. Home Assistant) have no supportedProtocols
+	if (!entry.supportedProtocols) {
+		return entry.protocol === Protocols.ZWaveLongRange
+	}
+	return (
+		entry.supportedProtocols.includes(Protocols.ZWave) &&
+		entry.supportedProtocols.includes(Protocols.ZWaveLongRange)
+	)
+}
+
 export function getProtocolColor(node, currentTheme) {
 	switch (node.protocol) {
 		case Protocols.ZWave:
