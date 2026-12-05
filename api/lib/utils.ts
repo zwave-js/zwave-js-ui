@@ -378,6 +378,7 @@ export function parseSecurityKeys(
 	options: PartialZWaveOptions | ZnifferOptions,
 ): void {
 	config.securityKeys = config.securityKeys || {}
+	config.securityKeysLongRange = config.securityKeysLongRange || {}
 
 	if (process.env.NETWORK_KEY) {
 		config.securityKeys.S0_Legacy = process.env.NETWORK_KEY
@@ -427,8 +428,6 @@ export function parseSecurityKeys(
 			)
 		}
 	}
-
-	config.securityKeysLongRange = config.securityKeysLongRange || {}
 
 	// convert long range security keys to buffer
 	for (const key in config.securityKeysLongRange) {
