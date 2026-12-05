@@ -14,6 +14,7 @@ import { basename, join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { inflateRawSync } from 'node:zlib'
 import { Writable } from 'node:stream'
+import { fileDate } from '../../api/lib/utils.ts'
 import type ZWaveClient from '../../api/lib/ZwaveClient.ts'
 import type DebugManager from '../../api/lib/DebugManager.ts'
 import type { ModuleLogger } from '../../api/lib/logger.ts'
@@ -115,7 +116,9 @@ describe('DebugManager', () => {
 		logLargeCapture()
 		logger.debug('last line before stop')
 
-		const uiLogName = `ui-logs-${(debugManager as any).session.startTime.toISOString()}.log`
+		// a ':' would make the entry unextractable on Windows
+		const uiLogName = `ui-logs-${fileDate((debugManager as any).session.startTime)}.log`
+		expect(uiLogName).toMatch(/^ui-logs-\d{14}\.log$/)
 
 		const chunks: Buffer[] = []
 		const output = new Writable({
