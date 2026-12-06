@@ -20,7 +20,7 @@
 					>
 						<template #prepend>
 							<v-icon :color="colors[item.level]" size="small">{{
-								item.level === 'bad' ? 'error' : 'warning'
+								icons[item.level]
 							}}</v-icon>
 						</template>
 						<v-list-item-title class="text-body-2">{{
@@ -35,7 +35,11 @@
 					</v-list-item>
 				</v-list>
 				<div v-else class="px-4 py-2 text-body-2">
-					No problems found.
+					{{
+						weakHops || oneWay
+							? 'No flagged nodes.'
+							: 'No problems found.'
+					}}
 				</div>
 				<div
 					v-if="weakHops || oneWay"
@@ -62,11 +66,11 @@
 				</div>
 			</v-card-text>
 		</v-card>
-		<!-- stays put under the card, so it closes it again -->
+		<!-- stays put under the card, so it closes it again (as MeshLegend) -->
 		<v-chip
 			:color="worst ? colors[worst] : 'success'"
 			variant="elevated"
-			:prepend-icon="worst ? 'warning' : 'check_circle'"
+			:prepend-icon="icons[worst ?? 'ok']"
 			@click="open = !open"
 		>
 			{{ summary }}
@@ -88,17 +92,30 @@ export default {
 	},
 	emits: ['select'],
 	data() {
-		return { open: false, colors: HEALTH_COLORS }
+		return {
+			open: false,
+			colors: HEALTH_COLORS,
+			icons: { bad: 'error', warn: 'warning', ok: 'check_circle' },
+		}
 	},
 	computed: {
+		/** weak hops and one-way entries are warnings even with no flagged node */
 		worst() {
 			if (this.items.some((i) => i.level === 'bad')) return 'bad'
-			return this.items.length ? 'warn' : null
+			return this.items.length || this.links ? 'warn' : null
+		},
+		links() {
+			return this.weakHops + this.oneWay
 		},
 		summary() {
 			const n = this.items.length
-			if (!n) return 'Mesh health: no problems'
-			return `${plural(n, 'node')} need${n === 1 ? 's' : ''} attention`
+			if (n) {
+				return `${plural(n, 'node')} need${n === 1 ? 's' : ''} attention`
+			}
+			if (this.links) {
+				return `Mesh health: ${plural(this.links, 'link warning')}`
+			}
+			return 'Mesh health: no problems'
 		},
 	},
 	methods: { plural },

@@ -419,6 +419,67 @@ describe('meshView', () => {
 		expect(v2.oneWay).toEqual([{ from: 2, to: 3 }])
 	})
 
+	it('limits flagged nodes to the ones drawn', () => {
+		const mesh = [
+			node(1, { isControllerNode: true, neighbors: [2, 3] }),
+			node(2, { lwr: route([], -90, [], 3), neighbors: [1] }),
+			node(3, { lwr: route([], -90, [], 3), neighbors: [1] }),
+		]
+		const h = meshHealth(mesh)
+		expect([...h.nodes.keys()]).toEqual([2, 3])
+		const v = visibleHealth(h, [], new Set([1, 2]))
+		expect([...v.nodes.keys()]).toEqual([2])
+		expect(v.nodes.get(2)).toBe(h.nodes.get(2))
+	})
+
+	it('leaves out weak hops on backup routes', () => {
+		const mesh = [
+			node(1, { isControllerNode: true, neighbors: [2, 3] }),
+			// good main route via 3, weak direct backup 1-2
+			node(2, {
+				lwr: route([3], -60, [-60], 3),
+				nlwr: route([], -90, [], 3),
+				neighbors: [1, 3],
+			}),
+			node(3, { lwr: route([], -60, [], 3), neighbors: [1, 2] }),
+		]
+		const h = meshHealth(mesh)
+		expect(h.hops).toEqual([
+			expect.objectContaining({ a: 1, b: 2, kind: 'backup' }),
+		])
+		const view = mapView(
+			mesh,
+			new Set([1, 2, 3]),
+			new Map([
+				[1, [0, 0]],
+				[2, [0, 100]],
+				[3, [100, 0]],
+			]),
+		)
+		expect(view.links.some((l) => l.kind === 'backup')).toBe(true)
+		const v = visibleHealth(h, view.links, new Set([1, 2, 3]))
+		expect(v.hops).toEqual([])
+		expect(v.nodes.size).toBe(0)
+	})
+
+	it('shows nothing for an empty mesh or map', () => {
+		const empty = meshHealth([])
+		const v = visibleHealth(empty, [], new Set())
+		expect(v.nodes.size).toBe(0)
+		expect(v.hops).toEqual([])
+		expect(v.oneWay).toEqual([])
+		// flags exist but nothing is drawn (e.g. before the home ID is known)
+		const h = meshHealth([
+			node(1, { isControllerNode: true, neighbors: [2] }),
+			node(2, { lwr: route([], -90, [], 3), neighbors: [] }),
+		])
+		expect(h.nodes.size).toBeGreaterThan(0)
+		const none = visibleHealth(h, [], new Set())
+		expect(none.nodes.size).toBe(0)
+		expect(none.hops).toEqual([])
+		expect(none.oneWay).toEqual([])
+	})
+
 	it('battery tag levels and report ages', () => {
 		expect([90, 30, 11, 10, 0, null].map(batteryLevelClass)).toEqual([
 			'ok',

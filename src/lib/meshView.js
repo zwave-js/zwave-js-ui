@@ -560,10 +560,11 @@ export function meshHealth(nodes) {
 }
 
 /**
- * The part of `health` (from meshHealth) a floorplan map shows: weak hops on
- * the route lines it draws (`links` from mapView), and one-way neighbor
- * entries between nodes drawn on it (`nodeIds`). The map's "!" marks, dotted
- * lines and the health card's counts all use this, so they agree.
+ * The part of `health` (from meshHealth) a floorplan map shows: flagged
+ * nodes drawn on it (`nodeIds`), weak hops on the route lines it draws
+ * (`links` from mapView), and one-way neighbor entries between nodes drawn on
+ * it. The map's rings, "!" marks, dotted lines and the health card all use
+ * this, so they agree.
  */
 export function visibleHealth(health, links, nodeIds) {
 	const drawn = new Set(
@@ -572,6 +573,7 @@ export function visibleHealth(health, links, nodeIds) {
 			.map((l) => linkKey('main', l.a, l.b)),
 	)
 	return {
+		nodes: new Map([...health.nodes].filter(([id]) => nodeIds.has(id))),
 		hops: health.hops.filter(
 			(h) => h.kind === 'main' && drawn.has(linkKey('main', h.a, h.b)),
 		),

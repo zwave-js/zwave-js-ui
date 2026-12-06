@@ -173,7 +173,7 @@ export default {
 			// the health card shows with the Mesh health layer
 			showHealth: false,
 			// the health marks drawn on this map, see visibleHealth
-			visible: { hops: [], oneWay: [] },
+			visible: { nodes: new Map(), hops: [], oneWay: [] },
 		}
 	},
 	computed: {
@@ -211,16 +211,12 @@ export default {
 		health() {
 			return meshHealth(this.physicalNodes)
 		},
-		/** flagged nodes shown on this map, worst first */
+		/** flagged nodes drawn on this map (see visibleHealth), worst first */
 		healthItems() {
-			const shown = new Map(
-				this.entries
-					.filter((e) => e.shown)
-					.map((e) => [e.node.id, e.node]),
-			)
-			return [...this.health.nodes]
-				.filter(([id]) => shown.has(id))
-				.map(([id, f]) => ({ id, label: labelOf(shown.get(id)), ...f }))
+			const byId = new Map(this.physicalNodes.map((n) => [n.id, n]))
+			return [...this.visible.nodes]
+				.filter(([id]) => byId.has(id))
+				.map(([id, f]) => ({ id, label: labelOf(byId.get(id)), ...f }))
 				.sort(
 					(a, b) =>
 						(a.level === 'bad' ? 0 : 1) -
@@ -875,24 +871,21 @@ export default {
 			if (!this.lastDraw) return
 			const { nodePos, allPos, links } = this.lastDraw
 			this.groups.health.clearLayers()
-			// what the "!" marks, dotted lines and the health card count
+			// what the rings, "!" marks, dotted lines and the health card show
 			this.visible = visibleHealth(
 				this.health,
 				links,
 				new Set(nodePos.keys()),
 			)
-			const h = this.health
 			const name = this.nameById()
-			this.drawNodeFlags(h.nodes, nodePos)
+			this.drawNodeFlags(this.visible.nodes, nodePos)
 			this.drawWeakHops(this.visible.hops, allPos, name)
 			this.drawOneWay(this.visible.oneWay, nodePos, name)
 		},
 		/** a ring around each node with a health flag */
 		drawNodeFlags(flags, nodePos) {
 			for (const [id, f] of flags) {
-				const p = nodePos.get(id)
-				if (!p) continue
-				L.circleMarker(p, {
+				L.circleMarker(nodePos.get(id), {
 					radius: 17,
 					color: HEALTH_COLORS[f.level],
 					weight: 3,
@@ -910,7 +903,6 @@ export default {
 			for (const hop of hops) {
 				const a = allPos.get(hop.a)
 				const b = allPos.get(hop.b)
-				if (!a || !b) continue
 				L.marker([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], {
 					keyboard: false,
 					icon: L.divIcon({
@@ -941,7 +933,6 @@ export default {
 			for (const w of oneWay) {
 				const a = nodePos.get(w.from)
 				const b = nodePos.get(w.to)
-				if (!a || !b) continue
 				L.polyline([a, b], LINE_STYLES.oneWay)
 					.bindTooltip(
 						`One-way: ${name(w.from)} lists ${name(w.to)} as a neighbor, but not the other way round`,
