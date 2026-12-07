@@ -1,5 +1,21 @@
 # Changelog
 
+## [11.27.2](https://github.com/zwave-js/zwave-js-ui/compare/v11.27.1...v11.27.2) (2026-12-07)
+
+### ✨ Features
+
+* bump zwave-js@15.33.0 ([#4945](https://github.com/zwave-js/zwave-js-ui/issues/4945)) ([7a55887](https://github.com/zwave-js/zwave-js-ui/commit/7a55887f39c352c98258657345fa783b545f84a1))
+
+### 🐛 Bug Fixes
+
+* **env:** create securityKeysLongRange before reading KEY_LR_* env vars ([#4936](https://github.com/zwave-js/zwave-js-ui/issues/4936)) ([ac57461](https://github.com/zwave-js/zwave-js-ui/commit/ac5746148abfa95ac1ee90e5e925b70714d08daf)), closes [#4736](https://github.com/zwave-js/zwave-js-ui/issues/4736) [#4747](https://github.com/zwave-js/zwave-js-ui/issues/4747) [#4726](https://github.com/zwave-js/zwave-js-ui/issues/4726)
+* **ui:** ignore empty security keys in duplicate check ([#4931](https://github.com/zwave-js/zwave-js-ui/issues/4931)) ([96cf7ea](https://github.com/zwave-js/zwave-js-ui/commit/96cf7ea3dfbe5e21a0c3bad217c73f0da5650afa)), closes [#4926](https://github.com/zwave-js/zwave-js-ui/issues/4926)
+* **ui:** show and allow editing LR protocol on SmartStart entries ([#4941](https://github.com/zwave-js/zwave-js-ui/issues/4941)) ([f124523](https://github.com/zwave-js/zwave-js-ui/commit/f124523e0429bbb5e9567404e98218bcdbdb3997)), closes [#4928](https://github.com/zwave-js/zwave-js-ui/issues/4928)
+
+### 🔧 Chores
+
+* **renovate:** stop pinning compose digests and replacing @tsconfig/node24 ([#4942](https://github.com/zwave-js/zwave-js-ui/issues/4942)) ([f02bcc3](https://github.com/zwave-js/zwave-js-ui/commit/f02bcc31cf651242aa1cb384fd37c46eb1bd170e)), closes [#4933](https://github.com/zwave-js/zwave-js-ui/issues/4933) [#4885](https://github.com/zwave-js/zwave-js-ui/issues/4885) [#4934](https://github.com/zwave-js/zwave-js-ui/issues/4934) [#4933](https://github.com/zwave-js/zwave-js-ui/issues/4933) [#4934](https://github.com/zwave-js/zwave-js-ui/issues/4934)
+
 ## [11.27.1](https://github.com/zwave-js/zwave-js-ui/compare/v11.27.0...v11.27.1) (2026-11-30)
 
 ### ✨ Features
