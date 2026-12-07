@@ -1,5 +1,12 @@
 # Changelog
 
+## [11.27.3](https://github.com/zwave-js/zwave-js-ui/compare/v11.27.2...v11.27.3) (2026-12-07)
+
+### ✨ Features
+
+* bump @zwave-js/server@3.13.0 ([#4947](https://github.com/zwave-js/zwave-js-ui/issues/4947)) ([350c1da](https://github.com/zwave-js/zwave-js-ui/commit/350c1daba70e6cfbbddbd973e87aa2884677e5cc))
+* bump zwave-js@15.34.0 ([#4946](https://github.com/zwave-js/zwave-js-ui/issues/4946)) ([f0c8061](https://github.com/zwave-js/zwave-js-ui/commit/f0c80610baa599170da2ca5b3b0f6d1d30b312e3))
+
 ## [11.27.2](https://github.com/zwave-js/zwave-js-ui/compare/v11.27.1...v11.27.2) (2026-12-07)
 
 ### ✨ Features
