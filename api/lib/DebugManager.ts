@@ -2,7 +2,7 @@ import type winston from 'winston'
 import { transports } from 'winston'
 import { customFormat, logContainer, module } from './logger.ts'
 import type ZWaveClient from './ZwaveClient.ts'
-import { joinPath, pathExists, getVersion } from './utils.ts'
+import { fileDate, joinPath, pathExists, getVersion } from './utils.ts'
 import { storeDir } from '../config/app.ts'
 import { rm, mkdir } from 'node:fs/promises'
 import { createWriteStream } from 'node:fs'
@@ -79,6 +79,7 @@ class DebugManager {
 			this.transitioning = false
 		}
 
+		// ms precision: a new session can start while the previous stop still streams its files
 		const timestamp = new Date().toISOString().replace(/[:.]/g, '-')
 		const logFilePath = joinPath(debugTempDir, `ui-logs-${timestamp}.log`)
 		const driverLogFilePath = joinPath(
@@ -163,7 +164,7 @@ class DebugManager {
 			if (await pathExists(session.logFilePath)) {
 				entries.push({
 					path: session.logFilePath,
-					name: `ui-logs-${session.startTime.toISOString()}.log`,
+					name: `ui-logs-${fileDate(session.startTime)}.log`,
 				})
 			}
 
@@ -171,7 +172,7 @@ class DebugManager {
 			if (await pathExists(session.driverLogFilePath)) {
 				entries.push({
 					path: session.driverLogFilePath,
-					name: `driver-logs-${session.startTime.toISOString()}.log`,
+					name: `driver-logs-${fileDate(session.startTime)}.log`,
 				})
 			}
 

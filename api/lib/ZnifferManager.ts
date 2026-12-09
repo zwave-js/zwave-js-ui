@@ -11,7 +11,7 @@ import type { Server as SocketServer } from 'socket.io'
 import { socketEvents } from './SocketEvents.ts'
 import type { ZwaveConfig } from './ZwaveClient.ts'
 import { logsDir, storeDir } from '../config/app.ts'
-import { buffer2hex, joinPath, parseSecurityKeys } from './utils.ts'
+import { buffer2hex, fileDate, joinPath, parseSecurityKeys } from './utils.ts'
 import { isDocker } from './utils.ts'
 import { basename } from 'node:path'
 import { readFile } from 'node:fs/promises'
@@ -336,10 +336,8 @@ export default class ZnifferManager extends TypedEventEmitter<ZnifferManagerEven
 	public async saveCaptureToFile() {
 		this.checkReady()
 
-		const filePath = ZNIFFER_CAPTURE_FILE.replace(
-			'%DATE%',
-			new Date().toISOString(),
-		)
+		// ISO timestamps contain ':', which Windows forbids in file names
+		const filePath = ZNIFFER_CAPTURE_FILE.replace('%DATE%', fileDate())
 		logger.info(`Saving capture to ${filePath}`)
 		await this.zniffer.saveCaptureToFile(filePath)
 		logger.info('Capture saved')

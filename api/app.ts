@@ -2246,8 +2246,7 @@ app.post(
 				})
 			}
 
-			const timestamp = new Date().toISOString().replace(/[:.]/g, '-')
-			res.attachment(`zwave-debug-${timestamp}.zip`)
+			res.attachment(`zwave-debug-${utils.fileDate()}.zip`)
 			res.setHeader('Content-Type', 'application/zip')
 			// a client that stops reading would otherwise pin the temp files forever;
 			// armed once the zip is piped in, so preparing the package doesn't count as idle
