@@ -43,6 +43,9 @@ class SocketManager extends TypedEventEmitter<SocketManagerEventCallbacks> {
 	bindServer(server: HttpServer) {
 		this.io = new SocketServer(server, {
 			path: '/socket.io',
+			// The big init ack can keep the polling transport busy for longer
+			// than the 10 s default; a dropped upgrade then ends in ping timeout
+			upgradeTimeout: 60_000,
 		})
 
 		this.io.on('error', (err) => {
