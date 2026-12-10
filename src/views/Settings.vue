@@ -2551,7 +2551,7 @@ export default {
 				{ title: 'Silly', value: 'silly' },
 			],
 			headers: [
-				{ title: 'Device', key: 'device' },
+				{ title: 'Devices', key: 'device' },
 				{ title: 'Value', key: 'value', sortable: false },
 				{ title: 'Topic', key: 'topic' },
 				{ title: 'Post Operation', key: 'postOperation' },

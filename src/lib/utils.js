@@ -450,8 +450,8 @@ export function requiredRule(value) {
 }
 
 // a device values entry stores one device id as a string, several as an array
-export function deviceIdList(selectedIds) {
-	return [].concat(selectedIds ?? [])
+export function deviceIdList(device) {
+	return [].concat(device ?? [])
 }
 
 /** Values (matched by id) shared by all the selected devices that are known */

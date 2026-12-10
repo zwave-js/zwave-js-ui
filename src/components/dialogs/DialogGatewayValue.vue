@@ -437,13 +437,16 @@ export default {
 			this.editedValue.device =
 				selectedIds.length === 1 ? selectedIds[0] : selectedIds
 			const value = this.editedValue.value
-			// with no selected device in the network there is nothing to check against
-			const known = selectedIds.some((id) =>
+			const anySelectedKnown = selectedIds.some((id) =>
 				this.devices.some((d) => d.value === id),
 			)
 			const shared = sharedDeviceValues(this.devices, selectedIds)
-			// drop the selected value when not all selected devices have it
-			if (value && known && !shared.some((v) => v.id === value.id)) {
+			// drop the value when a selected device lacks it; keep it when none can be checked
+			if (
+				value &&
+				anySelectedKnown &&
+				!shared.some((v) => v.id === value.id)
+			) {
 				this.editedValue.value = undefined
 			}
 		},
