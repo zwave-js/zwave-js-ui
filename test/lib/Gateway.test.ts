@@ -3,6 +3,7 @@ import { CommandClasses } from '@zwave-js/core'
 import nunjucks from 'nunjucks'
 import Gateway, { closeWatchers } from '../../api/lib/Gateway.ts'
 import type { ZUINode, ZUIValueId } from '../../api/lib/ZwaveClient.ts'
+import { module } from '../../api/lib/logger.ts'
 
 describe('#Gateway', () => {
 	const gw = new Gateway({ type: 0 }, null as any, null as any)
@@ -509,5 +510,59 @@ describe('#Gateway', () => {
 				expect(payload.max_mireds).to.equal(500)
 			})
 		})
+	})
+})
+
+describe('#Gateway scheduled jobs', () => {
+	const timers = () =>
+		process.getActiveResourcesInfo().filter((r) => r === 'Timeout').length
+	// Jan 1st only, so no job fires while a test runs
+	const NEVER_DURING_TEST = '0 0 1 1 *'
+	const job = (name: string) => ({
+		name,
+		enabled: true,
+		cron: NEVER_DURING_TEST,
+		code: '',
+	})
+	const newGateway = (jobs: any[]) => {
+		const zwave = { async close() {}, async driverFunction() {} }
+		const gw = new Gateway(
+			{ type: 1, jobs } as any,
+			zwave as any,
+			undefined as any,
+		)
+		closeWatchers()
+		return gw
+	}
+
+	async function expectJobsStoppedAfterRestart(jobs: any[]) {
+		const t0 = timers()
+		const gw = newGateway(jobs)
+		gw['_onDriverStatus'](true)
+		gw['_onDriverStatus'](false)
+		gw['_onDriverStatus'](true)
+		expect(gw['jobs']).to.have.length(jobs.length)
+		await gw.close()
+		expect(gw['jobs']).to.have.length(0)
+		expect(timers() - t0).to.equal(0)
+	}
+
+	it('stops every job on close with unique names', async () => {
+		await expectJobsStoppedAfterRestart([job('a'), job('b')])
+	})
+
+	it('stops every job on close with duplicate names', async () => {
+		await expectJobsStoppedAfterRestart([job('nightly'), job('nightly')])
+	})
+
+	it('logs the next run of the cron that fired', async () => {
+		const gw = newGateway([])
+		const info = vi.spyOn(module('Gateway'), 'info')
+		const next = new Date('2030-01-01T00:00:00.000Z')
+		await gw['runJob'](job('nightly'), { nextRun: () => next } as any)
+		expect(info).toHaveBeenCalledWith(
+			`Next scheduled job "nightly" will run at ${next.toISOString()}`,
+		)
+		info.mockRestore()
 	})
 })

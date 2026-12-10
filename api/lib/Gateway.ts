@@ -230,7 +230,7 @@ export default class Gateway {
 	private discovered: { [key: string]: HassDevice }
 	private topicLevels: number[]
 	private _closed: boolean
-	private jobs: Map<string, Cron> = new Map()
+	private jobs: Cron[] = []
 
 	public get mqtt() {
 		return this._mqtt
@@ -326,13 +326,13 @@ export default class Gateway {
 
 			if (jobConfig.cron) {
 				try {
-					const job = new Cron(
-						jobConfig.cron,
-						this.runJob.bind(this, jobConfig),
+					// croner passes its own instance as the first callback arg
+					const job = new Cron(jobConfig.cron, (self: Cron) =>
+						this.runJob(jobConfig, self),
 					)
 
 					if (job?.nextRun()) {
-						this.jobs.set(jobConfig.name, job)
+						this.jobs.push(job)
 						logger.info(
 							`Scheduled job "${jobConfig.name}" will run at ${job
 								.nextRun()
@@ -351,7 +351,7 @@ export default class Gateway {
 	/**
 	 * Executes a scheduled job
 	 */
-	private async runJob(jobConfig: ScheduledJob) {
+	private async runJob(jobConfig: ScheduledJob, job?: Cron) {
 		logger.info(`Executing scheduled job "${jobConfig.name}"...`)
 		try {
 			await this.zwave.driverFunction(jobConfig.code)
@@ -360,8 +360,6 @@ export default class Gateway {
 				`Error executing scheduled job "${jobConfig.name}": ${error.message}`,
 			)
 		}
-
-		const job = this.jobs.get(jobConfig.name)
 
 		if (job?.nextRun()) {
 			logger.info(
@@ -505,11 +503,11 @@ export default class Gateway {
 	 */
 	cancelJobs() {
 		// cancel jobs
-		for (const [, job] of this.jobs) {
+		for (const job of this.jobs) {
 			job.stop()
 		}
 
-		this.jobs.clear()
+		this.jobs = []
 	}
 
 	/**
