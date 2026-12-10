@@ -9632,7 +9632,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 
 		logger.info(`Next update scheduled for: ${nextUpdate}`)
 
-		// driver ready can fire again on the same driver, drop the older timer
+		// driver ready can re-fire on the same driver
 		clearTimeout(this.updatesCheckTimeout)
 		this.updatesCheckTimeout = setTimeout(
 			this._scheduledConfigCheck.bind(this),
@@ -9675,7 +9675,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 			`Next firmware update check scheduled for: ${nextCheckTime}`,
 		)
 
-		// all nodes ready can fire again on the same driver, drop the older timer
+		// all nodes ready can re-fire on the same driver
 		clearTimeout(this.firmwareUpdateCheckTimeout)
 		this.firmwareUpdateCheckTimeout = setTimeout(
 			this._scheduledFirmwareUpdateCheck.bind(this),
