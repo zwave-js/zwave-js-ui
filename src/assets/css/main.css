@@ -47,6 +47,7 @@ https://syntackle.com/blog/changes-to-scrollbar-styling-in-chrome-121/
   width: 100% !important;
 }
 
+/* Beats Vuetify's .text-caption size only because main.js imports this file after Vuetify */
 .last-active-text {
   white-space: nowrap;
   font-size: 0.65rem !important;
