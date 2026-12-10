@@ -4,6 +4,7 @@ import {
 	canSwitchProtocol,
 	getRoute,
 	getSupportedProtocols,
+	deviceIdList,
 	sharedDeviceValues,
 } from './utils.js'
 
@@ -147,9 +148,33 @@ describe('sharedDeviceValues', () => {
 		expect(sharedDeviceValues(devices, ['dev2', 'dev3'])).toEqual([b, c])
 	})
 
-	it('returns nothing when no device or an unknown device is selected', () => {
+	it('keeps the order of the first selected device', () => {
+		expect(sharedDeviceValues(devices, ['dev3', 'dev2'])).toEqual([b, c])
+		expect(sharedDeviceValues(devices, ['dev2', 'dev3'])).toEqual([b, c])
+	})
+
+	it('returns nothing when no known device is selected', () => {
 		expect(sharedDeviceValues(devices, undefined)).toEqual([])
 		expect(sharedDeviceValues(devices, [])).toEqual([])
-		expect(sharedDeviceValues(devices, ['dev1', 'nope'])).toEqual([])
+		expect(sharedDeviceValues(devices, ['nope'])).toEqual([])
+	})
+
+	it('ignores devices that are no longer known', () => {
+		expect(sharedDeviceValues(devices, ['dev1', 'nope'])).toEqual([a, b])
+	})
+
+	it('returns nothing when a selected device has no values', () => {
+		const empty = { value: 'dev4', values: [] }
+		expect(
+			sharedDeviceValues([...devices, empty], ['dev1', 'dev4']),
+		).toEqual([])
+	})
+})
+
+describe('deviceIdList', () => {
+	it('wraps a single id and keeps a list as is', () => {
+		expect(deviceIdList('dev1')).toEqual(['dev1'])
+		expect(deviceIdList(['dev1', 'dev2'])).toEqual(['dev1', 'dev2'])
+		expect(deviceIdList(undefined)).toEqual([])
 	})
 })

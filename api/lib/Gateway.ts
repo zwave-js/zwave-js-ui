@@ -2173,13 +2173,10 @@ export default class Gateway {
 		this._mqtt.publish(topic, data, { retain: false })
 	}
 
-	/**
-	 * Checks if a device values configuration entry applies to this node
-	 */
-	private _valueConfMatches(v: GatewayValue, node: ZUINode): boolean {
-		return Array.isArray(v.device)
-			? v.device.includes(node.deviceId)
-			: v.device === node.deviceId
+	private _valueConfMatches(valueConf: GatewayValue, node: ZUINode): boolean {
+		return Array.isArray(valueConf.device)
+			? valueConf.device.includes(node.deviceId)
+			: valueConf.device === node.deviceId
 	}
 
 	private _onNodeInited(node: ZUINode): void {

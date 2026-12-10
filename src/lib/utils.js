@@ -441,16 +441,17 @@ export function getAssociationAddress(ass) {
 	}
 }
 
-/**
- * Returns the values (matched by id) that all the selected devices have.
- * `deviceIds` can be one device id or an array of them
- */
-export function sharedDeviceValues(devices, deviceIds) {
-	const ids = [].concat(deviceIds ?? [])
-	const selected = ids.map((id) => devices.find((d) => d.value === id))
+// old device values entries store a single device id as a string
+export function deviceIdList(device) {
+	return [].concat(device ?? [])
+}
 
-	// an unknown device has no values list, so nothing can be shared with it
-	if (selected.length === 0 || selected.includes(undefined)) return []
+/** Values (matched by id) shared by all the selected devices that are known */
+export function sharedDeviceValues(devices, device) {
+	const selected = deviceIdList(device)
+		.map((id) => devices.find((d) => d.value === id))
+		.filter(Boolean)
+	if (selected.length === 0) return []
 
 	const [first, ...others] = selected
 	return first.values.filter((v) =>

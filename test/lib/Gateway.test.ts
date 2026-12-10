@@ -1,7 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { CommandClasses } from '@zwave-js/core'
 import nunjucks from 'nunjucks'
-import Gateway, { closeWatchers } from '../../api/lib/Gateway.ts'
+import Gateway, {
+	closeWatchers,
+	type GatewayValue,
+} from '../../api/lib/Gateway.ts'
 import type { ZUINode, ZUIValueId } from '../../api/lib/ZwaveClient.ts'
 
 describe('#Gateway', () => {
@@ -325,20 +328,51 @@ describe('#Gateway', () => {
 		})
 	})
 
-	describe('#_valueConfMatches()', () => {
-		const node = { deviceId: '99-1-2' } as unknown as ZUINode
-		const match = (device: string | string[]) =>
-			gw['_valueConfMatches']({ device } as any, node)
+	describe('device values entries with several devices', () => {
+		const node = {
+			id: 5,
+			name: 'kitchen',
+			deviceId: '99-1-2',
+			values: {},
+		} as unknown as ZUINode
+		const valueId = {
+			id: '5-37-0-currentValue',
+			nodeId: 5,
+			commandClass: 37,
+			endpoint: 0,
+			property: 'currentValue',
+			propertyName: 'currentValue',
+		} as unknown as ZUIValueId
+		const entry = (device: GatewayValue['device']): GatewayValue => ({
+			device,
+			value: { id: '37-0-currentValue' } as ZUIValueId,
+			topic: 'light',
+			enablePoll: true,
+			pollInterval: 60,
+		})
+		const setup = (device: GatewayValue['device']) => {
+			const zwave = { setPollInterval: vi.fn() }
+			const gateway = new Gateway(
+				{ type: 1, values: [entry(device)] },
+				zwave as any,
+				null as any,
+			)
+			closeWatchers()
+			return { gateway, zwave }
+		}
 
-		it('matches a single device id', () => {
-			expect(match('99-1-2')).toBe(true)
-		})
-		it('matches a device id in a list', () => {
-			expect(match(['1-2-3', '99-1-2'])).toBe(true)
-		})
-		it('does not match other devices', () => {
-			expect(match('1-2-3')).toBe(false)
-			expect(match(['1-2-3', '4-5-6'])).toBe(false)
+		it.each([
+			['a single id', '99-1-2', true],
+			['an id in a list', ['1-2-3', '99-1-2'], true],
+			['other ids', ['1-2-3', '4-5-6'], false],
+			['an empty list', [], false],
+		])('with %s', (_label, device, used) => {
+			const { gateway, zwave } = setup(device)
+			expect(gateway.valueTopic(node, valueId) === 'kitchen/light').toBe(
+				used,
+			)
+			gateway['_onNodeInited'](node)
+			expect(zwave.setPollInterval).toHaveBeenCalledTimes(used ? 1 : 0)
 		})
 	})
 

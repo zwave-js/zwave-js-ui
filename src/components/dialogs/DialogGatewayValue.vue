@@ -268,7 +268,7 @@ import 'prismjs/themes/prism-tomorrow.css' // import syntax highlighting styles
 import { mapState } from 'pinia'
 import useBaseStore from '../../stores/base.js'
 import { defineAsyncComponent } from 'vue'
-import { sharedDeviceValues } from '@/lib/utils'
+import { deviceIdList, sharedDeviceValues } from '@/lib/utils'
 
 export default {
 	components: {
@@ -301,9 +301,8 @@ export default {
 				this.$emit('update:modelValue', val)
 			},
 		},
-		// old entries store a single device id as a string
 		selectedDevices() {
-			return [].concat(this.editedValue.device ?? [])
+			return deviceIdList(this.editedValue.device)
 		},
 		deviceValues() {
 			return sharedDeviceValues(this.devices, this.editedValue.device)
@@ -436,10 +435,13 @@ export default {
 	},
 	methods: {
 		onDevicesChange(devices) {
-			this.editedValue.device = devices
+			// one device is stored as a string, as before multi-device support
+			this.editedValue.device =
+				devices.length === 1 ? devices[0] : devices
 			const value = this.editedValue.value
+			const shared = sharedDeviceValues(this.devices, devices)
 			// drop the selected value when not all selected devices have it
-			if (value && !this.deviceValues.some((v) => v.id === value.id)) {
+			if (value && !shared.some((v) => v.id === value.id)) {
 				this.editedValue.value = undefined
 			}
 		},

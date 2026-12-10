@@ -2267,7 +2267,7 @@ import { defineAsyncComponent } from 'vue'
 import { mapActions, mapState } from 'pinia'
 import ConfigApis from '@/apis/ConfigApis'
 import { parse } from 'native-url'
-import { wait, copy, isUndef, deepEqual } from '../lib/utils'
+import { wait, copy, isUndef, deepEqual, deviceIdList } from '../lib/utils'
 import {
 	settingsRfRegions,
 	znifferRegions,
@@ -2534,7 +2534,7 @@ export default {
 			newBackup: {},
 			editedValue: {},
 			editedIndex: -1,
-			defaultValue: { device: [] },
+			defaultValue: {},
 			logLevels: [
 				{ title: 'Error', value: 'error' },
 				{ title: 'Warn', value: 'warn' },
@@ -2925,9 +2925,7 @@ export default {
 			}, 300)
 		},
 		deviceName(deviceIDs) {
-			// old entries store a single device id as a string
-			return []
-				.concat(deviceIDs ?? [])
+			return deviceIdList(deviceIDs)
 				.map((id) => {
 					const device = this.devices.find((d) => d.value === id)
 					return device ? device.name : id
