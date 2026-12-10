@@ -2272,7 +2272,8 @@ import {
 	copy,
 	isUndef,
 	deepEqual,
-	deviceIdList,
+	deviceNameList,
+	overlappingEntryIndex,
 	requiredRule,
 } from '../lib/utils'
 import {
@@ -2925,14 +2926,22 @@ export default {
 			}, 300)
 		},
 		deviceNames(deviceIDs) {
-			return deviceIdList(deviceIDs)
-				.map((id) => {
-					const device = this.devices.find((d) => d.value === id)
-					return device ? device.name : id
-				})
-				.join(', ')
+			return deviceNameList(this.devices, deviceIDs).join(', ')
 		},
 		saveValue() {
+			const values = this.newGateway.values
+			if (
+				overlappingEntryIndex(
+					values,
+					this.editedValue,
+					this.editedIndex,
+				) > -1
+			) {
+				this.showSnackbar(
+					'Another entry already configures this value for one of these devices, only one of them will take effect',
+					'warning',
+				)
+			}
 			if (this.editedIndex > -1) {
 				this.newGateway.values.splice(
 					this.editedIndex,

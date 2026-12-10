@@ -466,3 +466,21 @@ export function sharedDeviceValues(devices, selectedIds) {
 		others.every((d) => d.values.some((o) => o.id === v.id)),
 	)
 }
+
+/** Names of the given device ids, an unknown id is shown as is */
+export function deviceNameList(devices, device) {
+	return deviceIdList(device).map(
+		(id) => devices.find((d) => d.value === id)?.name ?? id,
+	)
+}
+
+/** Index of another entry setting the same value for one of the entry devices, or -1 */
+export function overlappingEntryIndex(values, entry, index) {
+	const ids = deviceIdList(entry.device)
+	return values.findIndex(
+		(v, i) =>
+			i !== index &&
+			v.value?.id === entry.value?.id &&
+			deviceIdList(v.device).some((id) => ids.includes(id)),
+	)
+}
