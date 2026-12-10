@@ -326,9 +326,9 @@ export default class Gateway {
 
 			if (jobConfig.cron) {
 				try {
-					const job = new Cron(
-						jobConfig.cron,
-						this.runJob.bind(this, jobConfig),
+					// croner passes its own instance as the first callback arg
+					const job = new Cron(jobConfig.cron, (self: Cron) =>
+						this.runJob(jobConfig, self),
 					)
 
 					if (job?.nextRun()) {
