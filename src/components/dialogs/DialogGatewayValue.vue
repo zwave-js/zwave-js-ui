@@ -434,14 +434,18 @@ export default {
 		}
 	},
 	methods: {
-		onDevicesChange(devices) {
+		onDevicesChange(selectedIds) {
 			// one device is stored as a string, as before multi-device support
 			this.editedValue.device =
-				devices.length === 1 ? devices[0] : devices
+				selectedIds.length === 1 ? selectedIds[0] : selectedIds
 			const value = this.editedValue.value
-			const shared = sharedDeviceValues(this.devices, devices)
+			// with no selected device in the network there is nothing to check against
+			const known = selectedIds.some((id) =>
+				this.devices.some((d) => d.value === id),
+			)
+			const shared = sharedDeviceValues(this.devices, selectedIds)
 			// drop the selected value when not all selected devices have it
-			if (value && !shared.some((v) => v.id === value.id)) {
+			if (value && known && !shared.some((v) => v.id === value.id)) {
 				this.editedValue.value = undefined
 			}
 		},

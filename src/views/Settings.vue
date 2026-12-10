@@ -224,7 +224,7 @@
 										</v-btn>
 									</template>
 									<template #[`item.device`]="{ item }">
-										{{ deviceName(item.device) }}
+										{{ deviceNames(item.device) }}
 									</template>
 									<template #[`item.value`]="{ item }">
 										{{
@@ -2924,7 +2924,7 @@ export default {
 				this.editedIndex = -1
 			}, 300)
 		},
-		deviceName(deviceIDs) {
+		deviceNames(deviceIDs) {
 			return deviceIdList(deviceIDs)
 				.map((id) => {
 					const device = this.devices.find((d) => d.value === id)

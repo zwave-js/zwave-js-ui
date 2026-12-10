@@ -441,14 +441,14 @@ export function getAssociationAddress(ass) {
 	}
 }
 
-// old device values entries store a single device id as a string
-export function deviceIdList(device) {
-	return [].concat(device ?? [])
+// a device values entry stores one device id as a string, several as an array
+export function deviceIdList(selectedIds) {
+	return [].concat(selectedIds ?? [])
 }
 
 /** Values (matched by id) shared by all the selected devices that are known */
-export function sharedDeviceValues(devices, device) {
-	const selected = deviceIdList(device)
+export function sharedDeviceValues(devices, selectedIds) {
+	const selected = deviceIdList(selectedIds)
 		.map((id) => devices.find((d) => d.value === id))
 		.filter(Boolean)
 	if (selected.length === 0) return []

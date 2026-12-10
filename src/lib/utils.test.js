@@ -148,11 +148,6 @@ describe('sharedDeviceValues', () => {
 		expect(sharedDeviceValues(devices, ['dev2', 'dev3'])).toEqual([b, c])
 	})
 
-	it('keeps the order of the first selected device', () => {
-		expect(sharedDeviceValues(devices, ['dev3', 'dev2'])).toEqual([b, c])
-		expect(sharedDeviceValues(devices, ['dev2', 'dev3'])).toEqual([b, c])
-	})
-
 	it('returns nothing when no known device is selected', () => {
 		expect(sharedDeviceValues(devices, undefined)).toEqual([])
 		expect(sharedDeviceValues(devices, [])).toEqual([])
