@@ -77,11 +77,4 @@ export default {
 .center-content {
 	text-align: center;
 }
-
-.last-active-text {
-	white-space: nowrap;
-	font-size: 0.65rem !important;
-	text-overflow: ellipsis;
-	overflow: hidden;
-}
 </style>

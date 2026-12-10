@@ -429,7 +429,12 @@
 			<div v-else></div>
 		</template>
 		<template #[`item.lastAwake`]="{ item }">
-			{{ item.lastAwake ? getDateTimeString(item.lastAwake) : '' }}
+			<div
+				v-if="item.lastAwake"
+				class="text-caption text-center last-active-text"
+			>
+				<i>{{ getDateTimeString(item.lastAwake) }}</i>
+			</div>
 		</template>
 		<template #[`expanded-row`]="{ columns: headers, item }">
 			<td :colspan="$vuetify.display.xs ? 1 : headers.length">
