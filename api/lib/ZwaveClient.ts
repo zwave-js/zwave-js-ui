@@ -184,7 +184,7 @@ const NEIGHBORS_LOCK_REFRESH = 60 * 1000
 const GROUP_NAME_MAX_LENGTH = 64
 
 /** Number of recently run driver function snippets kept in memory. */
-const MAX_CACHED_SNIPPETS = 50
+export const MAX_CACHED_SNIPPETS = 50
 
 /**
  * Lower bound for auto-assigned multicast-group virtual-node IDs. Chosen above
@@ -938,7 +938,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	private restartTimeout: NodeJS.Timeout
 
 	private driverFunctionCache: utils.Snippet[] = []
-	private driverFunctionCacheCounter = 0
+	private nextSnippetId = 0
 
 	private _extraLogTransports: Array<{ transport: any; level?: string }> = []
 
@@ -2952,7 +2952,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 			this.driverFunctionCache.push(cached)
 		} else {
 			// a running counter keeps names unique after evictions
-			const name = `CACHED_${this.driverFunctionCacheCounter++}`
+			const name = `CACHED_${this.nextSnippetId++}`
 			this.driverFunctionCache.push({ name, content: code })
 			if (this.driverFunctionCache.length > MAX_CACHED_SNIPPETS) {
 				this.driverFunctionCache.shift()
