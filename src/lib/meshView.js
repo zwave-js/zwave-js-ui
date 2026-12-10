@@ -560,6 +560,30 @@ export function meshHealth(nodes) {
 }
 
 /**
+ * The part of `health` (from meshHealth) a floorplan map shows: flagged
+ * nodes drawn on it (`nodeIds`), weak hops on the route lines it draws
+ * (`links` from mapView), and one-way neighbor entries between nodes drawn on
+ * it. The map's rings, "!" marks, dotted lines and the health card all use
+ * this, so they agree.
+ */
+export function visibleHealth(health, links, nodeIds) {
+	const drawn = new Set(
+		links
+			.filter((l) => l.kind === 'main')
+			.map((l) => linkKey('main', l.a, l.b)),
+	)
+	return {
+		nodes: new Map([...health.nodes].filter(([id]) => nodeIds.has(id))),
+		hops: health.hops.filter(
+			(h) => h.kind === 'main' && drawn.has(linkKey('main', h.a, h.b)),
+		),
+		oneWay: health.oneWay.filter(
+			(w) => nodeIds.has(w.from) && nodeIds.has(w.to),
+		),
+	}
+}
+
+/**
  * Starting spots for nodes not placed yet: a grid along the bottom of the
  * canvas, filled bottom row first, sorted by location, name and ID. Grid
  * cells near an already placed node (`occupied`, [x, y] canvas px) are
