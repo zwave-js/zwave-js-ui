@@ -745,4 +745,38 @@ describe('#ZwaveClient', () => {
 			expect(provision).toHaveBeenCalledWith(entry)
 		})
 	})
+
+	describe('#driverFunction() cache', () => {
+		let client: ZwaveClient
+
+		beforeEach(() => {
+			client = Object.create(ZwaveClient.prototype) as ZwaveClient
+			client['driverFunctionCache'] = []
+			client['driverFunctionCacheCounter'] = 0
+			client['_driver'] = { controller: { nodes: new Map() } } as any
+			client['_driverReady'] = true
+		})
+
+		it('keeps at most 50 snippets with unique names', async () => {
+			for (let i = 0; i < 200; i++) {
+				await client.driverFunction(`return ${i}`)
+			}
+			const cached = client.cacheSnippets
+			expect(cached.length).toBe(50)
+			const names = cached.map((s) => s.name)
+			expect(new Set(names).size).toBe(names.length)
+			expect(cached[0].content).toBe('return 150')
+			expect(cached[49].content).toBe('return 199')
+		})
+
+		it('moves code that runs again to the newest position', async () => {
+			await client.driverFunction('return 1')
+			await client.driverFunction('return 2')
+			await client.driverFunction('return 1')
+			expect(client.cacheSnippets).to.deep.equal([
+				{ name: 'CACHED_1', content: 'return 2' },
+				{ name: 'CACHED_0', content: 'return 1' },
+			])
+		})
+	})
 })
