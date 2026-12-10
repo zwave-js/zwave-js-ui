@@ -14,6 +14,14 @@ function createClient() {
 	return client
 }
 
+// the real constructor reads its stores; any empty value lets it run
+function constructClient(cfg: Record<string, unknown> = {}) {
+	vi.spyOn(jsonStore, 'get').mockImplementation((entry: any) =>
+		Array.isArray(entry?.default) ? [] : {},
+	)
+	return new ZwaveClient(cfg as any, null as any)
+}
+
 describe('#ZwaveClient', () => {
 	describe('#throttle()', () => {
 		let client: ZwaveClient
@@ -209,17 +217,10 @@ describe('#ZwaveClient', () => {
 			const putSpy = vi
 				.spyOn(jsonStore, 'put')
 				.mockResolvedValue(undefined as any)
-			vi.spyOn(jsonStore, 'get').mockImplementation((entry: any) =>
-				Array.isArray(entry?.default) ? [] : {},
-			)
-
-			const client = new ZwaveClient(
-				{
-					disableAutomaticFirmwareUpdateChecks:
-						options?.disableAutomaticFirmwareUpdateChecks ?? false,
-				} as any,
-				null as any,
-			)
+			const client = constructClient({
+				disableAutomaticFirmwareUpdateChecks:
+					options?.disableAutomaticFirmwareUpdateChecks ?? false,
+			})
 			client['driverInfo'] = { name: '0x12345678' } as any
 			client['storeNodes'] = {}
 			client['driverReady'] = true
@@ -782,11 +783,7 @@ describe('#ZwaveClient', () => {
 		)
 
 		function createScheduledClient(check: string) {
-			// the constructor reads its stores; any empty value lets it run
-			vi.spyOn(jsonStore, 'get').mockImplementation((entry: any) =>
-				Array.isArray(entry?.default) ? [] : {},
-			)
-			const client = new ZwaveClient({} as any, null as any)
+			const client = constructClient()
 			client['_driver'] = { destroy: vi.fn() } as any
 			clients.push(client)
 
