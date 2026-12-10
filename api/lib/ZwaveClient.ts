@@ -7833,7 +7833,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 
 		const isNew = !this.driver.controller.getProvisioningEntry(entry.dsk)
 
-		// disable it so user can choose the protocol to use
+		// no protocol chosen for an LR-capable device: disable it so user can choose later
 		if (
 			isNew &&
 			entry.protocol == null &&

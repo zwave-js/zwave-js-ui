@@ -721,6 +721,18 @@ describe('#ZwaveClient', () => {
 				protocol: Protocols.ZWaveLongRange,
 			})
 			expect(entry.status).to.equal(undefined)
+			expect(provision).toHaveBeenCalledWith(entry)
+		})
+
+		it('keeps an LR-capable entry active when classic is chosen', async () => {
+			const entry = await client.provisionSmartStartNode({
+				dsk,
+				securityClasses: [],
+				supportedProtocols: [Protocols.ZWave, Protocols.ZWaveLongRange],
+				protocol: Protocols.ZWave,
+			})
+			expect(entry.status).to.equal(undefined)
+			expect(provision).toHaveBeenCalledWith(entry)
 		})
 
 		it('keeps an entry without LR support active', async () => {
@@ -730,6 +742,7 @@ describe('#ZwaveClient', () => {
 				supportedProtocols: [Protocols.ZWave],
 			})
 			expect(entry.status).to.equal(undefined)
+			expect(provision).toHaveBeenCalledWith(entry)
 		})
 	})
 })

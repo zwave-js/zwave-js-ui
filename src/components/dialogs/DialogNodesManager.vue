@@ -754,6 +754,7 @@ import {
 	securityClassesToArray,
 	copy,
 	validTopic,
+	canSwitchProtocol,
 } from '../../lib/utils.js'
 import { protocolsItems } from '../../lib/items.js'
 import useBaseStore from '../../stores/base.js'
@@ -841,6 +842,7 @@ export default {
 					title: 'Select protocol',
 					values: {
 						protocol: null,
+						provisioning: null,
 					},
 				},
 				done: {
@@ -860,7 +862,6 @@ export default {
 			nodeFound: null,
 			currentAction: null,
 			nodeProps: {},
-			smartStartProvisioning: null,
 			stopped: false,
 			aborted: false,
 			nvmProgress: 0,
@@ -1124,14 +1125,15 @@ export default {
 					if (!replaceStep) {
 						if (
 							this.controllerNode?.supportsLongRange &&
-							provisioning.supportedProtocols?.includes(
-								Protocols.ZWaveLongRange,
-							)
+							canSwitchProtocol(provisioning)
 						) {
-							this.smartStartProvisioning = provisioning
-							this.pushStep('smartStartProtocol')
+							const step = copy(
+								this.availableSteps.smartStartProtocol,
+							)
+							step.values.provisioning = provisioning
+							this.pushStep(step)
 						} else {
-							// without a protocol the backend adds LR-capable entries as inactive
+							// nothing to choose: send classic, or the backend adds LR-capable entries as inactive
 							await this.provisionSmartStart({
 								...provisioning,
 								protocol: Protocols.ZWave,
@@ -1316,7 +1318,7 @@ export default {
 				await this.app.apiRequest('validateDSK', [pin])
 			} else if (s.key === 'smartStartProtocol') {
 				await this.provisionSmartStart({
-					...this.smartStartProvisioning,
+					...s.values.provisioning,
 					protocol: s.values.protocol,
 				})
 			} else if (s.key === 'replaceFailed') {
@@ -1360,7 +1362,6 @@ export default {
 
 			this.loading = false
 			this.nodeProps = {}
-			this.smartStartProvisioning = null
 			this.alert = null
 			this.nodeFound = null
 			this.aborted = false
