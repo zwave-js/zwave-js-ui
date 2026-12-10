@@ -9610,11 +9610,15 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	 *
 	 */
 	private async _scheduledConfigCheck() {
+		const driver = this._driver
 		try {
 			await this.checkForConfigUpdates()
 		} catch (error) {
 			logger.warn(`Scheduled update check has failed: ${error.message}`)
 		}
+
+		// client closed or driver restarted while the check was running
+		if (this.closed || this._driver !== driver) return
 
 		const nextUpdate = new Date()
 		nextUpdate.setHours(24, 0, 0, 0) // next midnight
@@ -9636,6 +9640,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 			return
 		}
 
+		const driver = this._driver
 		try {
 			await this.checkAllNodesFirmwareUpdates()
 		} catch (error) {
@@ -9643,6 +9648,9 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 				`Scheduled firmware update check has failed: ${error.message}`,
 			)
 		}
+
+		// client closed or driver restarted while the check was running
+		if (this.closed || this._driver !== driver) return
 
 		// Schedule next check for a random delay between 23 and 25 hours to avoid thundering herd problem
 		const minHours = 23

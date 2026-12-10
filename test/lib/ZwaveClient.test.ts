@@ -745,4 +745,85 @@ describe('#ZwaveClient', () => {
 			expect(provision).toHaveBeenCalledWith(entry)
 		})
 	})
+
+	describe('#scheduled checks', () => {
+		afterEach(() => {
+			vi.restoreAllMocks()
+		})
+
+		const cases = [
+			{
+				name: 'config',
+				method: '_scheduledConfigCheck',
+				check: 'checkForConfigUpdates',
+				timeout: 'updatesCheckTimeout',
+			},
+			{
+				name: 'firmware',
+				method: '_scheduledFirmwareUpdateCheck',
+				check: 'checkAllNodesFirmwareUpdates',
+				timeout: 'firmwareUpdateCheckTimeout',
+			},
+		] as const
+
+		function createScheduledClient(check: string) {
+			vi.spyOn(jsonStore, 'get').mockImplementation((entry: any) =>
+				Array.isArray(entry?.default) ? [] : {},
+			)
+			const client = new ZwaveClient({} as any, null as any)
+			client['_driver'] = { destroy: vi.fn() } as any
+
+			let finishCheck: () => void
+			client[check] = () =>
+				new Promise<void>((resolve) => {
+					finishCheck = resolve
+				})
+			return { client, finishCheck: () => finishCheck() }
+		}
+
+		it.each(cases)(
+			'$name check does not arm a timer when close() runs while it is in flight',
+			async ({ method, check, timeout }) => {
+				const { client, finishCheck } = createScheduledClient(check)
+
+				const pending = client[method]()
+				await client.close()
+				finishCheck()
+				await pending
+
+				expect(client[timeout]).toBeFalsy()
+			},
+		)
+
+		it.each(cases)(
+			'$name check does not arm a timer when the driver restarts while it is in flight',
+			async ({ method, check, timeout }) => {
+				const { client, finishCheck } = createScheduledClient(check)
+
+				const pending = client[method]()
+				// what restart() does, with a new driver instead of connect()
+				await client.close(true)
+				client.init()
+				client['_driver'] = { destroy: vi.fn() } as any
+				finishCheck()
+				await pending
+
+				expect(client[timeout]).toBeFalsy()
+			},
+		)
+
+		it.each(cases)(
+			'$name check arms the next timer when it completes normally',
+			async ({ method, check, timeout }) => {
+				const { client, finishCheck } = createScheduledClient(check)
+
+				const pending = client[method]()
+				finishCheck()
+				await pending
+
+				expect(client[timeout]).toBeTruthy()
+				clearTimeout(client[timeout])
+			},
+		)
+	})
 })
