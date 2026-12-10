@@ -9618,7 +9618,12 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 		}
 
 		// client closed or driver restarted while the check was running
-		if (this.closed || this._driver !== driver) return
+		if (this.closed || this._driver !== driver) {
+			logger.debug(
+				'Scheduled update check not rescheduled: client closed or driver restarted',
+			)
+			return
+		}
 
 		const nextUpdate = new Date()
 		nextUpdate.setHours(24, 0, 0, 0) // next midnight
@@ -9627,6 +9632,8 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 
 		logger.info(`Next update scheduled for: ${nextUpdate}`)
 
+		// driver ready can fire again on the same driver, drop the older timer
+		clearTimeout(this.updatesCheckTimeout)
 		this.updatesCheckTimeout = setTimeout(
 			this._scheduledConfigCheck.bind(this),
 			waitMillis > 0 ? waitMillis : 1000,
@@ -9650,7 +9657,12 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 		}
 
 		// client closed or driver restarted while the check was running
-		if (this.closed || this._driver !== driver) return
+		if (this.closed || this._driver !== driver) {
+			logger.debug(
+				'Scheduled firmware update check not rescheduled: client closed or driver restarted',
+			)
+			return
+		}
 
 		// Schedule next check for a random delay between 23 and 25 hours to avoid thundering herd problem
 		const minHours = 23
@@ -9663,6 +9675,8 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 			`Next firmware update check scheduled for: ${nextCheckTime}`,
 		)
 
+		// all nodes ready can fire again on the same driver, drop the older timer
+		clearTimeout(this.firmwareUpdateCheckTimeout)
 		this.firmwareUpdateCheckTimeout = setTimeout(
 			this._scheduledFirmwareUpdateCheck.bind(this),
 			waitMillis,

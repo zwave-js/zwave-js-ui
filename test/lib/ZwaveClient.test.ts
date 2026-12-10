@@ -5,8 +5,9 @@ import ZwaveClient from '../../api/lib/ZwaveClient.ts'
 import jsonStore from '../../api/lib/jsonStore.ts'
 
 // `#throttle()` only touches `throttledFunctions`, so it skips the real
-// constructor (which calls `jsonStore.get`); `#firmware updates` constructs
-// `ZwaveClient` directly with `jsonStore` mocked so instance-field callbacks exist.
+// constructor (which calls `jsonStore.get`); `#firmware updates` and
+// `#scheduled checks` construct `ZwaveClient` directly with `jsonStore` mocked
+// so instance-field callbacks exist.
 function createClient() {
 	const client = Object.create(ZwaveClient.prototype) as ZwaveClient
 	client['throttledFunctions'] = new Map()
@@ -747,7 +748,15 @@ describe('#ZwaveClient', () => {
 	})
 
 	describe('#scheduled checks', () => {
+		const clients: ZwaveClient[] = []
+
 		afterEach(() => {
+			// a regressed guard would leave a real 23-25h timer armed
+			for (const client of clients) {
+				clearTimeout(client['updatesCheckTimeout'])
+				clearTimeout(client['firmwareUpdateCheckTimeout'])
+			}
+			clients.length = 0
 			vi.restoreAllMocks()
 		})
 
@@ -766,29 +775,45 @@ describe('#ZwaveClient', () => {
 			},
 		] as const
 
+		const outcomes = ['resolves', 'rejects'] as const
+
+		const closeCases = cases.flatMap((c) =>
+			outcomes.map((outcome) => ({ ...c, outcome })),
+		)
+
 		function createScheduledClient(check: string) {
+			// the constructor reads its stores; any empty value lets it run
 			vi.spyOn(jsonStore, 'get').mockImplementation((entry: any) =>
 				Array.isArray(entry?.default) ? [] : {},
 			)
 			const client = new ZwaveClient({} as any, null as any)
 			client['_driver'] = { destroy: vi.fn() } as any
+			clients.push(client)
 
-			let finishCheck: () => void
+			let settle: (outcome: (typeof outcomes)[number]) => void
 			client[check] = () =>
-				new Promise<void>((resolve) => {
-					finishCheck = resolve
+				new Promise<void>((resolve, reject) => {
+					settle = (outcome) =>
+						outcome === 'rejects'
+							? reject(new Error('check failed'))
+							: resolve()
 				})
-			return { client, finishCheck: () => finishCheck() }
+			return {
+				client,
+				finishCheck: (
+					outcome: (typeof outcomes)[number] = 'resolves',
+				) => settle(outcome),
+			}
 		}
 
-		it.each(cases)(
-			'$name check does not arm a timer when close() runs while it is in flight',
-			async ({ method, check, timeout }) => {
+		it.each(closeCases)(
+			'$name check does not arm a timer when close() runs while it is in flight ($outcome)',
+			async ({ method, check, timeout, outcome }) => {
 				const { client, finishCheck } = createScheduledClient(check)
 
 				const pending = client[method]()
 				await client.close()
-				finishCheck()
+				finishCheck(outcome)
 				await pending
 
 				expect(client[timeout]).toBeFalsy()
@@ -796,8 +821,32 @@ describe('#ZwaveClient', () => {
 		)
 
 		it.each(cases)(
-			'$name check does not arm a timer when the driver restarts while it is in flight',
+			'$name check does not arm a timer when it settles while close() is still tearing down the driver',
 			async ({ method, check, timeout }) => {
+				const { client, finishCheck } = createScheduledClient(check)
+				let finishDestroy: () => void
+				client['_driver'] = {
+					destroy: () =>
+						new Promise<void>((resolve) => {
+							finishDestroy = resolve
+						}),
+				} as any
+
+				const pending = client[method]()
+				const closing = client.close()
+				// `closed` is set, `_driver` is not nulled yet
+				finishCheck()
+				await pending
+				finishDestroy()
+				await closing
+
+				expect(client[timeout]).toBeFalsy()
+			},
+		)
+
+		it.each(closeCases)(
+			'$name check does not arm a timer when the driver restarts while it is in flight ($outcome)',
+			async ({ method, check, timeout, outcome }) => {
 				const { client, finishCheck } = createScheduledClient(check)
 
 				const pending = client[method]()
@@ -805,7 +854,7 @@ describe('#ZwaveClient', () => {
 				await client.close(true)
 				client.init()
 				client['_driver'] = { destroy: vi.fn() } as any
-				finishCheck()
+				finishCheck(outcome)
 				await pending
 
 				expect(client[timeout]).toBeFalsy()
@@ -822,7 +871,26 @@ describe('#ZwaveClient', () => {
 				await pending
 
 				expect(client[timeout]).toBeTruthy()
-				clearTimeout(client[timeout])
+			},
+		)
+
+		it.each(cases)(
+			'$name check clears the previous timer when it runs again on the same driver',
+			async ({ method, check, timeout }) => {
+				const { client, finishCheck } = createScheduledClient(check)
+
+				const first = client[method]()
+				finishCheck()
+				await first
+				const previous = client[timeout]
+
+				const clearSpy = vi.spyOn(globalThis, 'clearTimeout')
+				const second = client[method]()
+				finishCheck()
+				await second
+
+				expect(clearSpy).toHaveBeenCalledWith(previous)
+				expect(client[timeout]).not.toBe(previous)
 			},
 		)
 	})
