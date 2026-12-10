@@ -325,6 +325,23 @@ describe('#Gateway', () => {
 		})
 	})
 
+	describe('#_valueConfMatches()', () => {
+		const node = { deviceId: '99-1-2' } as unknown as ZUINode
+		const match = (device: string | string[]) =>
+			gw['_valueConfMatches']({ device } as any, node)
+
+		it('matches a single device id', () => {
+			expect(match('99-1-2')).toBe(true)
+		})
+		it('matches a device id in a list', () => {
+			expect(match(['1-2-3', '99-1-2'])).toBe(true)
+		})
+		it('does not match other devices', () => {
+			expect(match('1-2-3')).toBe(false)
+			expect(match(['1-2-3', '4-5-6'])).toBe(false)
+		})
+	})
+
 	describe('#parsePayload()', () => {
 		const targetValue = (commandClass: CommandClasses) =>
 			({

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { Protocols } from '@zwave-js/core'
-import { canSwitchProtocol, getRoute, getSupportedProtocols } from './utils.js'
+import {
+	canSwitchProtocol,
+	getRoute,
+	getSupportedProtocols,
+	sharedDeviceValues,
+} from './utils.js'
 
 describe('getRoute', () => {
 	it('shows direct frames from source to destination', () => {
@@ -120,5 +125,31 @@ describe('canSwitchProtocol', () => {
 			protocol: ZWave,
 		}
 		expect(canSwitchProtocol(switched)).toBe(true)
+	})
+})
+
+describe('sharedDeviceValues', () => {
+	const a = { id: '37-0-currentValue' }
+	const b = { id: '38-0-currentValue' }
+	const c = { id: '112-0-1' }
+	const devices = [
+		{ value: 'dev1', values: [a, b] },
+		{ value: 'dev2', values: [b, c] },
+		{ value: 'dev3', values: [a, b, c] },
+	]
+
+	it('returns all values of a single device id', () => {
+		expect(sharedDeviceValues(devices, 'dev1')).toEqual([a, b])
+	})
+
+	it('returns only the values all selected devices have', () => {
+		expect(sharedDeviceValues(devices, ['dev1', 'dev2'])).toEqual([b])
+		expect(sharedDeviceValues(devices, ['dev2', 'dev3'])).toEqual([b, c])
+	})
+
+	it('returns nothing when no device or an unknown device is selected', () => {
+		expect(sharedDeviceValues(devices, undefined)).toEqual([])
+		expect(sharedDeviceValues(devices, [])).toEqual([])
+		expect(sharedDeviceValues(devices, ['dev1', 'nope'])).toEqual([])
 	})
 })

@@ -2534,7 +2534,7 @@ export default {
 			newBackup: {},
 			editedValue: {},
 			editedIndex: -1,
-			defaultValue: {},
+			defaultValue: { device: [] },
 			logLevels: [
 				{ title: 'Error', value: 'error' },
 				{ title: 'Warn', value: 'warn' },
@@ -2924,9 +2924,15 @@ export default {
 				this.editedIndex = -1
 			}, 300)
 		},
-		deviceName(deviceID) {
-			const device = this.devices.find((d) => d.value === deviceID)
-			return device ? device.name : deviceID
+		deviceName(deviceIDs) {
+			// old entries store a single device id as a string
+			return []
+				.concat(deviceIDs ?? [])
+				.map((id) => {
+					const device = this.devices.find((d) => d.value === id)
+					return device ? device.name : id
+				})
+				.join(', ')
 		},
 		saveValue() {
 			if (this.editedIndex > -1) {

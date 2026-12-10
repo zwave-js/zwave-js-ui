@@ -11,8 +11,12 @@
 						<v-row>
 							<v-col cols="12">
 								<v-select
-									v-model="editedValue.device"
-									label="Device"
+									:model-value="selectedDevices"
+									@update:model-value="onDevicesChange"
+									label="Devices"
+									multiple
+									chips
+									closable-chips
 									required
 									:rules="[required]"
 									item-title="name"
@@ -264,6 +268,7 @@ import 'prismjs/themes/prism-tomorrow.css' // import syntax highlighting styles
 import { mapState } from 'pinia'
 import useBaseStore from '../../stores/base.js'
 import { defineAsyncComponent } from 'vue'
+import { sharedDeviceValues } from '@/lib/utils'
 
 export default {
 	components: {
@@ -296,11 +301,12 @@ export default {
 				this.$emit('update:modelValue', val)
 			},
 		},
+		// old entries store a single device id as a string
+		selectedDevices() {
+			return [].concat(this.editedValue.device ?? [])
+		},
 		deviceValues() {
-			const device = this.devices.find(
-				(d) => d.value == this.editedValue.device,
-			)
-			return device ? device.values : []
+			return sharedDeviceValues(this.devices, this.editedValue.device)
 		},
 		deviceClasses() {
 			const v = this.editedValue.value
@@ -423,10 +429,20 @@ export default {
 			],
 			isNew: null,
 			valid: true,
-			required: (v) => !!v || 'This field is required',
+			required: (v) =>
+				(Array.isArray(v) ? v.length > 0 : !!v) ||
+				'This field is required',
 		}
 	},
 	methods: {
+		onDevicesChange(devices) {
+			this.editedValue.device = devices
+			const value = this.editedValue.value
+			// drop the selected value when not all selected devices have it
+			if (value && !this.deviceValues.some((v) => v.id === value.id)) {
+				this.editedValue.value = undefined
+			}
+		},
 		highlighter(code) {
 			return highlight(code, languages.js) // returns html
 		},
