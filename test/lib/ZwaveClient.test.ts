@@ -750,7 +750,7 @@ describe('#ZwaveClient', () => {
 		let client: ZwaveClient
 
 		beforeEach(() => {
-			client = Object.create(ZwaveClient.prototype) as ZwaveClient
+			client = createClient()
 			client['driverFunctionCache'] = []
 			client['driverFunctionCacheCounter'] = 0
 			client['_driver'] = { controller: { nodes: new Map() } } as any
@@ -767,6 +767,30 @@ describe('#ZwaveClient', () => {
 			expect(new Set(names).size).toBe(names.length)
 			expect(cached[0].content).toBe('return 150')
 			expect(cached[49].content).toBe('return 199')
+		})
+
+		it('evicts the oldest snippet only past the 50th', async () => {
+			for (let i = 0; i < 50; i++) {
+				await client.driverFunction(`return ${i}`)
+			}
+			expect(client.cacheSnippets.length).toBe(50)
+			expect(client.cacheSnippets[0].content).toBe('return 0')
+
+			await client.driverFunction('return 50')
+			expect(client.cacheSnippets.length).toBe(50)
+			expect(client.cacheSnippets[0].content).toBe('return 1')
+		})
+
+		it('gives evicted code a new name when it runs again', async () => {
+			for (let i = 0; i < 51; i++) {
+				await client.driverFunction(`return ${i}`)
+			}
+			await client.driverFunction('return 0')
+			const cached = client.cacheSnippets
+			expect(cached[cached.length - 1]).to.deep.equal({
+				name: 'CACHED_51',
+				content: 'return 0',
+			})
 		})
 
 		it('moves code that runs again to the newest position', async () => {

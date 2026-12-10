@@ -2955,10 +2955,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 			const name = `CACHED_${this.driverFunctionCacheCounter++}`
 			this.driverFunctionCache.push({ name, content: code })
 			if (this.driverFunctionCache.length > MAX_CACHED_SNIPPETS) {
-				this.driverFunctionCache.splice(
-					0,
-					this.driverFunctionCache.length - MAX_CACHED_SNIPPETS,
-				)
+				this.driverFunctionCache.shift()
 			}
 		}
 
