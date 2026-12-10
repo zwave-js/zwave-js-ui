@@ -268,7 +268,7 @@ import 'prismjs/themes/prism-tomorrow.css' // import syntax highlighting styles
 import { mapState } from 'pinia'
 import useBaseStore from '../../stores/base.js'
 import { defineAsyncComponent } from 'vue'
-import { deviceIdList, sharedDeviceValues } from '@/lib/utils'
+import { deviceIdList, requiredRule, sharedDeviceValues } from '@/lib/utils'
 
 export default {
 	components: {
@@ -428,9 +428,7 @@ export default {
 			],
 			isNew: null,
 			valid: true,
-			required: (v) =>
-				(Array.isArray(v) ? v.length > 0 : !!v) ||
-				'This field is required',
+			required: requiredRule,
 		}
 	},
 	methods: {

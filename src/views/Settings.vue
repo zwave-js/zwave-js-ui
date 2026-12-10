@@ -2267,7 +2267,14 @@ import { defineAsyncComponent } from 'vue'
 import { mapActions, mapState } from 'pinia'
 import ConfigApis from '@/apis/ConfigApis'
 import { parse } from 'native-url'
-import { wait, copy, isUndef, deepEqual, deviceIdList } from '../lib/utils'
+import {
+	wait,
+	copy,
+	isUndef,
+	deepEqual,
+	deviceIdList,
+	requiredRule,
+} from '../lib/utils'
 import {
 	settingsRfRegions,
 	znifferRegions,
@@ -2590,14 +2597,7 @@ export default {
 				},
 			],
 			rules: {
-				required: (value) => {
-					let valid = false
-
-					if (value instanceof Array) valid = value.length > 0
-					else valid = !!value || value === 0
-
-					return valid || 'This field is required.'
-				},
+				required: requiredRule,
 				positive: (value) => {
 					return value > 0 || 'Value must be positive.'
 				},

@@ -361,18 +361,22 @@ describe('#Gateway', () => {
 			return { gateway, zwave }
 		}
 
+		const entryTopic = 'kitchen/light'
+		const defaultTopic = 'kitchen/switch_binary/endpoint_0/currentValue'
+
 		it.each([
-			['a single id', '99-1-2', true],
-			['an id in a list', ['1-2-3', '99-1-2'], true],
-			['other ids', ['1-2-3', '4-5-6'], false],
-			['an empty list', [], false],
-		])('with %s', (_label, device, used) => {
+			['a single id', '99-1-2', entryTopic],
+			['an id in a list', ['1-2-3', '99-1-2'], entryTopic],
+			['another single id', '199-1-23', defaultTopic],
+			['other ids', ['1-2-3', '4-5-6'], defaultTopic],
+			['an empty list', [], defaultTopic],
+		])('with %s', (_label, device, topic) => {
 			const { gateway, zwave } = setup(device)
-			expect(gateway.valueTopic(node, valueId) === 'kitchen/light').toBe(
-				used,
-			)
+			expect(gateway.valueTopic(node, valueId)).toBe(topic)
 			gateway['_onNodeInited'](node)
-			expect(zwave.setPollInterval).toHaveBeenCalledTimes(used ? 1 : 0)
+			expect(zwave.setPollInterval).toHaveBeenCalledTimes(
+				topic === entryTopic ? 1 : 0,
+			)
 		})
 	})
 

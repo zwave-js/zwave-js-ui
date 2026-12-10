@@ -441,6 +441,14 @@ export function getAssociationAddress(ass) {
 	}
 }
 
+// form rule: a non-empty array, a truthy value or 0
+export function requiredRule(value) {
+	const valid = Array.isArray(value)
+		? value.length > 0
+		: !!value || value === 0
+	return valid || 'This field is required.'
+}
+
 // a device values entry stores one device id as a string, several as an array
 export function deviceIdList(selectedIds) {
 	return [].concat(selectedIds ?? [])

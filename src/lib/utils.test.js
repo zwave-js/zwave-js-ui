@@ -5,6 +5,7 @@ import {
 	getRoute,
 	getSupportedProtocols,
 	deviceIdList,
+	requiredRule,
 	sharedDeviceValues,
 } from './utils.js'
 
@@ -171,5 +172,20 @@ describe('deviceIdList', () => {
 		expect(deviceIdList('dev1')).toEqual(['dev1'])
 		expect(deviceIdList(['dev1', 'dev2'])).toEqual(['dev1', 'dev2'])
 		expect(deviceIdList(undefined)).toEqual([])
+	})
+})
+
+describe('requiredRule', () => {
+	it('accepts a non-empty list, a truthy value or 0', () => {
+		expect(requiredRule(['dev1'])).toBe(true)
+		expect(requiredRule('dev1')).toBe(true)
+		expect(requiredRule(0)).toBe(true)
+	})
+
+	it('rejects an empty list or an empty value', () => {
+		const msg = 'This field is required.'
+		expect(requiredRule([])).toBe(msg)
+		expect(requiredRule('')).toBe(msg)
+		expect(requiredRule(undefined)).toBe(msg)
 	})
 })
