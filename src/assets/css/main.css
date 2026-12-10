@@ -46,3 +46,10 @@ https://syntackle.com/blog/changes-to-scrollbar-styling-in-chrome-121/
 .fill-width {
   width: 100% !important;
 }
+
+.last-active-text {
+  white-space: nowrap;
+  font-size: 0.65rem !important;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
