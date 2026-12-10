@@ -511,3 +511,45 @@ describe('#Gateway', () => {
 		})
 	})
 })
+
+describe('#Gateway scheduled jobs', () => {
+	const timers = () =>
+		process.getActiveResourcesInfo().filter((r) => r === 'Timeout').length
+	const job = (name: string) => ({
+		name,
+		enabled: true,
+		cron: '0 0 1 1 *',
+		code: '',
+	})
+
+	// driver ready, 3 restarts, then close
+	async function lifetime(jobs: any[]) {
+		const zwave = { async close() {}, async driverFunction() {} }
+		const gw = new Gateway(
+			{ type: 1, jobs } as any,
+			zwave as any,
+			undefined as any,
+		)
+		closeWatchers()
+		gw['_onDriverStatus'](true)
+		for (let i = 0; i < 3; i++) {
+			gw['_onDriverStatus'](false)
+			gw['_onDriverStatus'](true)
+		}
+		expect(gw['jobs']).to.have.length(jobs.length)
+		await gw.close()
+		expect(gw['jobs']).to.have.length(0)
+	}
+
+	it('stops every job on close with unique names', async () => {
+		const t0 = timers()
+		await lifetime([job('a'), job('b')])
+		expect(timers() - t0).toBe(0)
+	})
+
+	it('stops every job on close with duplicate names', async () => {
+		const t0 = timers()
+		await lifetime([job('nightly'), job('nightly')])
+		expect(timers() - t0).toBe(0)
+	})
+})
