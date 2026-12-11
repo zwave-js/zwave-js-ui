@@ -270,7 +270,8 @@ export default {
 			}
 		},
 		async editItem(item) {
-			this.editedIndex = this.scene_values.indexOf(item)
+			const index = this.scene_values.indexOf(item)
+			this.editedIndex = index
 			const node = this.nodes.find((n) => n.id === item.nodeId) || {
 				id: item.nodeId,
 				name: '',
@@ -281,6 +282,8 @@ export default {
 			if (!node.values) {
 				// on failure the dialog says so; opening it again retries
 				await this.ensureNodesDetail([node.id])
+				// another item was picked meanwhile
+				if (this.editedIndex !== index) return
 			}
 
 			let value = node.values?.find((v) => v.id === item.id)

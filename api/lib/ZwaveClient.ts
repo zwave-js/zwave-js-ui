@@ -211,6 +211,9 @@ function validateMethods<T extends readonly (keyof ZwaveClient)[]>(
 }
 
 // ZwaveClient Apis that can be called with MQTT apis
+/** Results not written to the log: asked for by every UI view, large, and holding lock user codes */
+const UNLOGGED_API_RESULTS: ReadonlySet<string> = new Set(['getNodesDetail'])
+
 export const allowedApis = validateMethods([
 	'setNodeName',
 	'setNodeLocation',
@@ -3355,23 +3358,24 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	}
 
 	/**
-	 * Sends a node event with `summary` to the channel and `whole` to the
+	 * Sends a node event with `summary` to the channel and `full` to the
 	 * sockets in `LEGACY_NODES_ROOM`
 	 */
 	private sendNodeToSocket(
 		evtName: socketEvents,
 		summary: unknown,
-		whole: unknown,
+		full: unknown,
 		...args: any[]
 	) {
 		if (this.socket) {
+			// break the sync loop to let the event loop continue #2676
 			process.nextTick(() => {
 				const channel = eventToChannel[evtName]
 				this.socket
 					.to(channel)
 					.except(LEGACY_NODES_ROOM)
 					.emit(evtName, summary, ...args)
-				this.socket.to(LEGACY_NODES_ROOM).emit(evtName, whole, ...args)
+				this.socket.to(LEGACY_NODES_ROOM).emit(evtName, full, ...args)
 			})
 		}
 	}
@@ -3379,7 +3383,8 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	private async announceNodesReload() {
 		this.sendToSocket(socketEvents.nodesReload, undefined)
 
-		// deprecated: clients that load state with INITED still get it pushed
+		// deprecated: clients that load state with INITED still get it pushed,
+		// subscribed or not, as before channels existed
 		const sockets = await this.socket.fetchSockets()
 		for (const socket of sockets) {
 			if (socket.data.legacyInit) {
@@ -6900,7 +6905,11 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 				result,
 			}
 		}
-		logger.log('info', `${toReturn.message} ${apiName} %o`, result)
+		logger.log(
+			'info',
+			`${toReturn.message} ${apiName} %o`,
+			UNLOGGED_API_RESULTS.has(apiName) ? '(result not logged)' : result,
+		)
 
 		toReturn.args = args
 

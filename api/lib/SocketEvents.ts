@@ -43,10 +43,10 @@ export type inboundEvents = (typeof inboundEvents)[keyof typeof inboundEvents]
 
 /**
  * Room of the sockets in the `nodes` channel that loaded state with the
- * deprecated `INITED`: node events carry whole nodes for them, summaries for
+ * deprecated `INITED`: node events carry full nodes for them, summaries for
  * everyone else.
  */
-export const LEGACY_NODES_ROOM = 'nodes:whole'
+export const LEGACY_NODES_ROOM = 'nodes:full'
 
 // connect_error message the auth middleware rejects with; the UI logs out on it
 export const SOCKET_AUTH_ERROR = 'Authentication error'

@@ -79,9 +79,10 @@ describe('base store: node detail', () => {
 		retained = []
 	})
 
-	afterEach(() => {
-		// view counts live outside the store and outlast it
+	afterEach(async () => {
+		// detail state outside the store outlasts it: views, pending reloads
 		for (const id of retained) store.releaseNodeDetail(id)
+		await vi.runOnlyPendingTimersAsync()
 		vi.useRealTimers()
 	})
 
@@ -228,5 +229,27 @@ describe('base store: node detail', () => {
 		expect(requester.mock.calls.map(([ids]) => ids)).toEqual([[1]])
 		expect(store.nodeDetail.get(1)).toBe('loaded')
 		expect(store.nodeDetail.has(2)).toBe(false)
+	})
+
+	it('a node list reload keeps the loaded detail until its reload', async () => {
+		retain(1)
+		await store.ensureNodesDetail([1])
+		requester = deferredRequester()
+		store.setNodeDetailRequester(requester)
+
+		const stream = controlledStream()
+		vi.stubGlobal('fetch', fetchServing([stream]))
+		const done = store.loadNodes({ onMeta: vi.fn() })
+		stream.send({ type: 'meta', total: 1 })
+		stream.send({ type: 'node', node: node(1) })
+		stream.send({ type: 'end' })
+		stream.close()
+		await done
+
+		// the summary has no values: the old ones stay on screen meanwhile
+		expect(store.getNode(1).values).toHaveLength(1)
+		requester.reply(0)
+		await vi.advanceTimersByTimeAsync(0)
+		expect(store.nodeDetail.get(1)).toBe('loaded')
 	})
 })

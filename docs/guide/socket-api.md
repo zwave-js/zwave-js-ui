@@ -98,7 +98,7 @@ These events are always delivered directly to the requesting socket and do not r
 {"type":"end"}
 ```
 
-Each node is a **summary**: everything but its detail fields, `values`, `deviceConfig`, `hassDevices`, `eventsQueue`, `bgRSSIPoints`, `groups`, `schedule`, `userCodes` and `accessControl`. Add `?full=1` to get whole nodes instead.
+Each node is a **summary**: everything but its detail fields, `values`, `deviceConfig`, `hassDevices`, `eventsQueue`, `bgRSSIPoints`, `groups`, `schedule`, `userCodes` and `accessControl`. Add `?full=1` (or `?full=true`) to get whole nodes instead.
 
 Send `Accept: application/x-ndjson`: without it the request can be answered with the UI page. The `meta` line comes first (its `error` is the controller error, not a failed load) and `total` is the most nodes to expect (a node removed while the list streams is left out): the `end` line, not the count, tells the list is complete. The controller comes first, virtual nodes last. If authentication is enabled, send the JWT in the `Authorization: Bearer <token>` header.
 
@@ -118,7 +118,7 @@ const { result } = await socket.emitWithAck("ZWAVE_API", {
 // [{ id: 2, values: {...}, groups: [...], ... }, { id: 5, ... }]
 ```
 
-Unknown ids are left out of the result. `NODE_UPDATED` events that carry a whole node send its summary with `detailStale: true`: load the detail again if you keep it. `NODE_FOUND`, `NODE_ADDED` and `NODE_REMOVED` carry summaries too. Value and node events change the detail you loaded; drop the ones that arrive while a `getNodesDetail` call is running, its reply already holds them.
+Unknown ids are left out of the result. `NODE_UPDATED` events that carry a whole node send its summary with `detailStale: true`: load the detail again if you keep it. `NODE_FOUND` and `NODE_ADDED` carry summaries too; from `NODE_REMOVED` rely only on `id`. Partial `NODE_UPDATED` events (second argument `true`) can carry detail fields: ignore them for nodes whose detail you don't keep. Value and node events change the detail you loaded; drop the ones that arrive while a `getNodesDetail` call is running, its reply already holds them.
 
 The `INITED` socket event, which returns the full state with whole nodes through its acknowledgement callback, still works but is **deprecated**: on large networks its single large message can take longer than the Socket.IO transport upgrade allows on slow links. A socket that sent `INITED` keeps getting whole nodes, with no `detailStale`, in `NODE_FOUND`, `NODE_ADDED`, `NODE_REMOVED` and `NODE_UPDATED`, as before.
 

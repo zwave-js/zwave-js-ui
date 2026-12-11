@@ -1639,7 +1639,7 @@ app.get('/api/nodes', nodesLimiter, isAuthenticated, async function (req, res) {
 		gw?.zwave?.nodes,
 		currentStateMeta(),
 		(error) => logger.error('Error while streaming nodes', error),
-		full ? undefined : toNodeSummary,
+		full ? (node) => node : toNodeSummary,
 	)
 })
 

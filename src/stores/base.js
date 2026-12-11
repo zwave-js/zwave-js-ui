@@ -404,11 +404,14 @@ const useBaseStore = defineStore('base', {
 		upsertNodes(nodes, session) {
 			for (const node of nodes) {
 				// the streamed node replaces the old copy: JSON leaves out
-				// the fields the server cleared meanwhile
+				// the fields the server cleared meanwhile. Loaded detail stays
+				// until its reload, see loadNodes
 				const old = this.getNode(node.id)
 				if (old) {
 					for (const key of Object.keys(old)) {
-						if (!(key in node)) delete old[key]
+						if (!(key in node) && !NODE_DETAIL_KEYS.includes(key)) {
+							delete old[key]
+						}
 					}
 				}
 				this.updateNode(node)
@@ -648,7 +651,10 @@ const useBaseStore = defineStore('base', {
 				}
 			})()
 			request.promise.catch((error) =>
-				log.error('Error while loading node detail', error),
+				log.error(
+					`Error while loading the detail of nodes ${ids.join(', ')}`,
+					error,
+				),
 			)
 		},
 		/** Puts the detail into its node, returns false if the node is unknown */

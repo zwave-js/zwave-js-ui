@@ -14,6 +14,7 @@ import {
 	sortNodesForLoad,
 	streamNodes,
 } from '../../api/lib/NodesStream.ts'
+import { toNodeSummary } from '../../api/lib/shared.ts'
 
 // Set before the app config module loads
 const testStoreDir = await mkdtemp(join(tmpdir(), 'zui-nodes-stream-'))
@@ -239,12 +240,19 @@ describe('sendNodeList', () => {
 	function listApp(
 		nodes: Map<number, Record<string, unknown> & { id: number }>,
 		meta: Record<string, unknown> = {},
+		toLine?: (node: any) => unknown,
 	) {
 		const errors: Error[] = []
 		const a = express()
 		a.use(compression({ filter: compressionFilter, threshold: 1024 }))
 		a.get('/nodes', (req, res) => {
-			void sendNodeList(res, nodes as any, meta, (e) => errors.push(e))
+			void sendNodeList(
+				res,
+				nodes as any,
+				meta,
+				(e) => errors.push(e),
+				toLine,
+			)
 		})
 		return { a, errors }
 	}
@@ -281,6 +289,32 @@ describe('sendNodeList', () => {
 		)
 
 		expect(lines[0]).toEqual({ type: 'meta', total: 1, cntStatus: 'ok' })
+	})
+
+	it('sends each node as the mapper returns it', async () => {
+		const n = {
+			id: 2,
+			name: 'n2',
+			values: { v: { value: 1 } },
+			groups: [],
+		}
+		const nodes = new Map([[2, n]])
+
+		const full = parse(
+			await (
+				await fetch(`${await listen(listApp(nodes).a)}/nodes`)
+			).text(),
+		)
+		const summary = parse(
+			await (
+				await fetch(
+					`${await listen(listApp(nodes, {}, toNodeSummary).a)}/nodes`,
+				)
+			).text(),
+		)
+
+		expect(full[1].node).toEqual(n)
+		expect(summary[1].node).toEqual({ id: 2, name: 'n2' })
 	})
 
 	it('answers with a JSON error when it fails before sending anything', async () => {

@@ -117,8 +117,20 @@ describe('base store: streamed node list', () => {
 		])
 	})
 
-	it('does not add a background RSSI point the snapshot already holds', async () => {
+	it('does not add a background RSSI point twice', async () => {
 		const point = { timestamp: 10, channel0: -90 }
+		// the controller detail is open in a view: its points are live
+		store.updateNode(node(1, { isControllerNode: true }))
+		const requester = vi.fn(async (ids, apply) =>
+			apply([{ id: 1, bgRSSIPoints: [] }]),
+		)
+		store.setNodeDetailRequester(requester)
+		store.retainNodeDetail(1)
+		onTestFinished(() => store.releaseNodeDetail(1))
+		await vi.advanceTimersByTimeAsync(0)
+		// the refetch after the load stays pending: what is checked is the replay
+		requester.mockImplementation(() => new Promise(() => {}))
+
 		await run([
 			() => stream.send({ type: 'meta', total: 1 }),
 			() =>
@@ -130,10 +142,7 @@ describe('base store: streamed node list', () => {
 			() => {
 				stream.send({
 					type: 'node',
-					node: node(1, {
-						isControllerNode: true,
-						bgRSSIPoints: [point],
-					}),
+					node: node(1, { isControllerNode: true }),
 				})
 				stream.send({ type: 'end' })
 			},
