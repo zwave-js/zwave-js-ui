@@ -1392,10 +1392,7 @@ export default {
 				'znifferState',
 			])
 
-			let authErrors = 0
-
 			this.socket.on('connect', () => {
-				authErrors = 0
 				this.updateStatus('Connected', 'success')
 				log.info('Socket connected')
 
@@ -1426,15 +1423,14 @@ export default {
 				log.warn('Socket connect error', err.message)
 				// Matches the error thrown by server auth middleware
 				// in api/app.ts socketManager.authMiddleware
-				if (err.message === 'Authentication error') {
-					authErrors++
-					// Only logout after 3 consecutive auth failures
-					// to avoid logging out on transient issues
-					if (authErrors >= 3) {
-						this.socket.disconnect()
-						this.logout()
-						return
-					}
+				// The client does not retry after a middleware rejection
+				// (socket.active is false), so log out right away
+				if (
+					err.message === 'Authentication error' &&
+					!this.socket.active
+				) {
+					this.logout()
+					return
 				}
 				this.updateStatus('Reconnecting', 'warning')
 			})
