@@ -866,6 +866,7 @@ export default {
 			'loadNodes',
 			'cancelNodesLoad',
 			'applyNodeEvent',
+			'setNodeDetailRequester',
 			'setAppInfo',
 			'setZnifferState',
 			'onUserLogged',
@@ -1449,6 +1450,23 @@ export default {
 				'firmware',
 				'znifferState',
 			])
+
+			this.setNodeDetailRequester(async (ids) => {
+				// the views offer a retry, and a reconnect reloads what they show
+				if (!this.socket.connected) {
+					throw new Error('Not connected')
+				}
+				const response = await this.socket
+					.timeout(30000)
+					.emitWithAck(socketActions.zwave, {
+						api: 'getNodesDetail',
+						args: [ids],
+					})
+				if (!response.success) {
+					throw new Error(response.message)
+				}
+				return response.result
+			})
 
 			this.socket.on('connect', () => {
 				this.updateStatus('Connected', 'success')

@@ -11,6 +11,7 @@
 import uPlot from 'uplot'
 import 'uplot/dist/uPlot.min.css'
 import { isRssiError } from '@zwave-js/core'
+import useNodeDetail from '@/lib/useNodeDetail.js'
 
 function touchZoomPlugin(opts) {
 	function init(u, opts, data) {
@@ -154,6 +155,12 @@ export default {
 			type: Number,
 			default: 500,
 		},
+	},
+	setup(props) {
+		// the background RSSI points are part of the controller detail
+		useNodeDetail(() =>
+			props.node?.isControllerNode ? props.node.id : null,
+		)
 	},
 	data() {
 		return {

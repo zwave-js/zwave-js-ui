@@ -96,7 +96,8 @@
 
 		<v-divider class="my-4" />
 
-		<div
+		<node-detail-loader
+			:node-id="node.id"
 			:class="[
 				'd-flex',
 				$vuetify.display.mdAndUp ? 'flex-row' : 'flex-column',
@@ -378,7 +379,7 @@
 					</v-container>
 				</v-tabs-window-item>
 			</v-tabs-window>
-		</div>
+		</node-detail-loader>
 
 		<DialogAdvanced
 			v-model="advancedShowDialog"
@@ -438,6 +439,9 @@ export default {
 		),
 		AccessControl: defineAsyncComponent(
 			() => import('./AccessControl.vue'),
+		),
+		NodeDetailLoader: defineAsyncComponent(
+			() => import('@/components/custom/NodeDetailLoader.vue'),
 		),
 	},
 	computed: {

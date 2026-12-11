@@ -42,10 +42,11 @@ export async function readNdjson(response, onLine) {
 
 /**
  * Fetches the node list (`GET /api/nodes`) and calls `onLine` with each
- * meta and node line as it arrives. Throws if the list is cut short or
- * stalls; an error with `code === 3` means auth failed.
+ * meta and node line as it arrives. `full` asks for whole nodes instead of
+ * summaries. Throws if the list is cut short or stalls; an error with
+ * `code === 3` means auth failed.
  */
-export async function fetchNodesList({ signal, onLine }) {
+export async function fetchNodesList({ full = false, signal, onLine }) {
 	// aborts on the caller's signal, or when nothing arrives for a while
 	const controller = new AbortController()
 	const abort = () => controller.abort(signal.reason)
@@ -66,7 +67,7 @@ export async function fetchNodesList({ signal, onLine }) {
 
 	try {
 		touch()
-		const response = await fetch(`${API_BASE_URL}/nodes`, {
+		const response = await fetch(`${API_BASE_URL}/nodes${full ? '?full=1' : ''}`, {
 			signal: controller.signal,
 			headers: { Accept: NDJSON_CONTENT_TYPE },
 		})

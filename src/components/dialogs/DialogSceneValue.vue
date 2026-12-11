@@ -30,7 +30,15 @@
 									item-title="label"
 									:rules="validValue"
 									item-value="id"
-									:items="editedValue.node.values"
+									:items="editedValue.node.values ?? []"
+									:loading="
+										!nodeDetail.ready && !nodeDetail.error
+									"
+									:error-messages="
+										nodeDetail.error
+											? 'Could not load the node values'
+											: []
+									"
 								>
 									<template #selection="{ item }">
 										{{
@@ -103,6 +111,7 @@
 
 <script>
 import { defineAsyncComponent } from 'vue'
+import useNodeDetail from '@/lib/useNodeDetail.js'
 
 export default {
 	components: {
@@ -113,6 +122,14 @@ export default {
 		title: String,
 		editedValue: Object,
 		nodes: Array,
+	},
+	setup(props) {
+		return {
+			// the value list needs the selected node detail
+			nodeDetail: useNodeDetail(() =>
+				props.modelValue ? props.editedValue?.node?.id : null,
+			),
+		}
 	},
 	watch: {
 		modelValue(val) {
