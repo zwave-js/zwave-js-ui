@@ -24,7 +24,7 @@
 								></v-select>
 							</v-col>
 							<v-col cols="12">
-								<v-select
+								<v-autocomplete
 									v-model="editedValue.value"
 									label="Value"
 									:hint="
@@ -35,32 +35,15 @@
 									required
 									return-object
 									:rules="[required]"
-									item-title="label"
+									:item-title="valueTitle"
 									item-value="id"
 									:items="deviceValues"
 								>
-									<template #selection="{ item }">
-										{{
-											(item.raw.label || item.raw.id) +
-											(item.raw.endpoint > 1
-												? ' - Endpoint ' +
-													item.raw.endpoint
-												: '')
-										}}
-									</template>
 									<template
 										#item="{ item, props: itemProps }"
 									>
 										<v-list-item
 											v-bind="itemProps"
-											:title="
-												(item.raw.label ||
-													item.raw.id) +
-												(item.raw.endpoint > 0
-													? ' - Endpoint ' +
-														item.raw.endpoint
-													: '')
-											"
 											:subtitle="
 												item.raw.description ||
 												'No description available'
@@ -68,7 +51,7 @@
 										>
 										</v-list-item>
 									</template>
-								</v-select>
+								</v-autocomplete>
 							</v-col>
 							<v-col
 								v-if="
@@ -452,6 +435,10 @@ export default {
 		},
 		highlighter(code) {
 			return highlight(code, languages.js) // returns html
+		},
+		valueTitle(v) {
+			// the id carries cc and endpoint, and makes the value searchable by id
+			return '[' + v.id + '] ' + (v.label || v.id)
 		},
 		isSensor(v) {
 			return v && (v.commandClass === 0x31 || v.commandClass === 0x32)
