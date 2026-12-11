@@ -98,7 +98,9 @@ These events are always delivered directly to the requesting socket and do not r
 {"type":"end"}
 ```
 
-The `meta` line comes first and `total` is the number of nodes to expect. The controller comes first, virtual nodes last. A response without the `end` line was cut short. If authentication is enabled, send the JWT in the `Authorization: Bearer <token>` header.
+The `meta` line comes first and `total` is the number of nodes to expect. The controller comes first, virtual nodes last. If authentication is enabled, send the JWT in the `Authorization: Bearer <token>` header.
+
+The response is NDJSON only when its `Content-Type` is `application/x-ndjson`. Errors found before the first line (auth, rate limit, server error) come back as a JSON body instead, like `{"success":false,"message":"...","code":3}`. An error after the first line closes the connection without the `end` line, so a response without `end` was cut short: load it again.
 
 Subscribe to the channels you need **before** requesting the list, so no change is missed while it downloads. Node events can arrive before the node's line: apply them again after it.
 
@@ -115,7 +117,11 @@ const socket = io("http://localhost:8091");
 
 async function loadNodes() {
   const res = await fetch("http://localhost:8091/api/nodes");
+  if (!res.headers.get("Content-Type")?.startsWith("application/x-ndjson")) {
+    throw new Error((await res.json()).message);
+  }
   const lines = (await res.text()).trim().split("\n").map((l) => JSON.parse(l));
+  if (lines.at(-1)?.type !== "end") throw new Error("Node list cut short");
   const nodes = lines.filter((l) => l.type === "node").map((l) => l.node);
   console.log("Initial nodes:", nodes.length);
 }

@@ -17,7 +17,7 @@
 		show-select
 		return-object
 		:search="search"
-		:loading="nodesLoad.state === 'loading' && !nodes.length"
+		:loading="waitingForNodes"
 		loading-text="Loading nodes..."
 		style="margin-bottom: 50px; padding-bottom: 0 !important"
 	>

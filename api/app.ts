@@ -78,11 +78,7 @@ import type { ZnifferConfig } from './lib/ZnifferManager.ts'
 import ZnifferManager from './lib/ZnifferManager.ts'
 import { getAllNamedScaleGroups, getAllSensors } from '@zwave-js/core'
 import debugManager from './lib/DebugManager.ts'
-import {
-	compressionFilter,
-	sortNodesForLoad,
-	streamNodes,
-} from './lib/NodesStream.ts'
+import { compressionFilter, sendNodeList } from './lib/NodesStream.ts'
 import {
 	getImportedNodeLocation,
 	normalizeImportedNodesConfig,
@@ -164,6 +160,17 @@ const loginLimiter = rateLimit({
 const apisLimiter = rateLimit({
 	windowMs: 60 * 60 * 1000, // keep in memory for 1 hour
 	max: 500, // start blocking after 500 requests
+	skip: skipTrusted,
+	handler: function (req, res) {
+		res.json({ success: false, message: 'Max requests limit reached' })
+	},
+})
+
+// the UI loads the node list on every reconnect: keep it off the shared
+// budget, which one proxy IP (HA Ingress) spends for all its users
+const nodesLimiter = rateLimit({
+	windowMs: 60 * 1000,
+	max: 60,
 	skip: skipTrusted,
 	handler: function (req, res) {
 		res.json({ success: false, message: 'Max requests limit reached' })
@@ -671,11 +678,8 @@ app.use(
 
 const noop = () => {}
 
-/**
- * Binds socketManager to `server`
- */
 /** Client state without the nodes */
-function getStateMeta() {
+function currentStateMeta() {
 	const state: Record<string, unknown> = gw?.zwave
 		? gw.zwave.getStateMeta()
 		: {}
@@ -689,6 +693,9 @@ function getStateMeta() {
 	return state
 }
 
+/**
+ * Binds socketManager to `server`
+ */
 function setupSocket(server: HttpServer) {
 	socketManager.bindServer(server)
 
@@ -700,7 +707,7 @@ function setupSocket(server: HttpServer) {
 			socket.data.legacyInit = true
 			cb({
 				...(gw.zwave ? { nodes: gw.zwave.getNodes() } : {}),
-				...getStateMeta(),
+				...currentStateMeta(),
 			})
 		})
 
@@ -1615,20 +1622,10 @@ app.post(
 )
 
 // node list as NDJSON, streamed so the UI can render it while it loads
-app.get('/api/nodes', apisLimiter, isAuthenticated, async function (req, res) {
-	const nodes = gw?.zwave?.nodes
-	const ids = sortNodesForLoad([...(nodes?.values() ?? [])]).map((n) => n.id)
-
-	try {
-		await streamNodes(res, getStateMeta(), ids, (id) => nodes.get(id))
-	} catch (error) {
-		logger.error('Error while streaming nodes', error)
-		if (res.headersSent) {
-			res.destroy(error)
-		} else {
-			res.json({ success: false, message: error.message })
-		}
-	}
+app.get('/api/nodes', nodesLimiter, isAuthenticated, async function (req, res) {
+	await sendNodeList(res, gw?.zwave?.nodes, currentStateMeta(), (error) =>
+		logger.error('Error while streaming nodes', error),
+	)
 })
 
 // get config

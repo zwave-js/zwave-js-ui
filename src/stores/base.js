@@ -10,7 +10,7 @@ import logger from '../lib/logger'
 
 import { Settings } from '../modules/Settings'
 import NodesLoad from '../lib/NodesLoad'
-import { readNdjson } from '../lib/nodesStream'
+import { fetchNodesList } from '../lib/nodesStream'
 
 const settings = new Settings(localStorage)
 
@@ -183,6 +183,10 @@ const useBaseStore = defineStore('base', {
 		},
 	}),
 	getters: {
+		/** True while the first nodes of a load have not arrived yet */
+		waitingForNodes() {
+			return this.nodesLoad.state === 'loading' && this.nodes.length === 0
+		},
 		controllerNode() {
 			return this.controllerId ? this.getNode(this.controllerId) : null
 		},
@@ -398,7 +402,8 @@ const useBaseStore = defineStore('base', {
 			const session = currentLoad?.session
 			if (session?.isWaiting(nodeId)) {
 				session.keep(nodeId, action, copyArgs(args))
-				const isFullNode = action === 'updateNode' && !args[1]
+				const [, isPartial] = args
+				const isFullNode = action === 'updateNode' && !isPartial
 				if (isFullNode) {
 					session.markLive(nodeId)
 				} else if (this.nodesMap.get(nodeId) === undefined) {
@@ -445,40 +450,20 @@ const useBaseStore = defineStore('base', {
 			}
 
 			try {
-				const response = await fetch('./api/nodes', {
+				await fetchNodesList({
 					signal: load.controller.signal,
-					headers: { Accept: 'application/x-ndjson' },
+					onLine: (line) => {
+						if (line.type === 'meta') {
+							this.nodesLoad.total = line.total
+							onMeta(line)
+						} else if (line.type === 'node') {
+							batch.push(line.node)
+							// re-render a few times per second, not per node
+							if (!timer)
+								timer = setTimeout(flush, NODES_FLUSH_MS)
+						}
+					},
 				})
-				if (!response.ok) {
-					throw new Error(`HTTP ${response.status}`)
-				}
-				if (
-					!response.headers
-						.get('Content-Type')
-						?.startsWith('application/x-ndjson')
-				) {
-					// errors, auth included, come back as a JSON body
-					const body = await response.json()
-					throw Object.assign(new Error(body.message), {
-						code: body.code,
-					})
-				}
-
-				let ended = false
-				await readNdjson(response, (line) => {
-					if (line.type === 'meta') {
-						this.nodesLoad.total = line.total
-						onMeta(line)
-					} else if (line.type === 'node') {
-						batch.push(line.node)
-						if (!timer) timer = setTimeout(flush, NODES_FLUSH_MS)
-					} else if (line.type === 'end') {
-						ended = true
-					}
-				})
-				if (!ended) {
-					throw new Error('Node list ended before it was complete')
-				}
 
 				flush()
 				const stale = load.session.staleIds(this.nodes.map((n) => n.id))

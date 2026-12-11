@@ -10,6 +10,7 @@ import express from 'express'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import {
 	compressionFilter,
+	sendNodeList,
 	sortNodesForLoad,
 	streamNodes,
 } from '../../api/lib/NodesStream.ts'
@@ -59,17 +60,56 @@ const parse = (text: string) =>
 		.split('\n')
 		.map((l) => JSON.parse(l))
 
+/** What the server side of a stream did, for the tests to check */
+interface StreamProbe {
+	blockedWrites: number
+	/** writes made while waiting for `drain` */
+	writesWhileBlocked: number
+	ended: boolean
+	closed: Promise<void>
+}
+
 function streamingApp(
 	ids: number[],
 	getNode: (id: number) => unknown,
+	probe?: StreamProbe,
 ): express.Express {
 	const a = express()
 	a.use(compression({ filter: compressionFilter }))
 	a.get('/nodes', (req, res) => {
+		if (probe) {
+			const write = res.write.bind(res) as (chunk: string) => boolean
+			let blocked = false
+			res.on('drain', () => (blocked = false))
+			res.write = ((chunk: string) => {
+				if (blocked) probe.writesWhileBlocked++
+				const ok = write(chunk)
+				if (!ok) {
+					probe.blockedWrites++
+					blocked = true
+				}
+				return ok
+			}) as typeof res.write
+			const end = res.end.bind(res)
+			res.end = ((...args: Parameters<typeof res.end>) => {
+				probe.ended = true
+				return end(...args)
+			}) as typeof res.end
+			probe.closed = new Promise((resolve) =>
+				res.on('close', () => resolve()),
+			)
+		}
 		void streamNodes(res, { cntStatus: 'ok' }, ids, getNode)
 	})
 	return a
 }
+
+const newProbe = (): StreamProbe => ({
+	blockedWrites: 0,
+	writesWhileBlocked: 0,
+	ended: false,
+	closed: Promise.resolve(),
+})
 
 describe('streamNodes', () => {
 	afterEach(async () => {
@@ -112,8 +152,9 @@ describe('streamNodes', () => {
 		const ids = Array.from({ length: 300 }, (_, i) => i + 1)
 		// random text, so gzip output stays large and backpressure kicks in
 		const noise = () => Math.random().toString(36).repeat(200)
+		const probe = newProbe()
 		const url = await listen(
-			streamingApp(ids, (id) => ({ id, noise: noise() })),
+			streamingApp(ids, (id) => ({ id, noise: noise() }), probe),
 		)
 
 		const lines = await new Promise<number>((resolve, reject) => {
@@ -141,6 +182,9 @@ describe('streamNodes', () => {
 		process.off('warning', onWarning)
 
 		expect(lines).toBe(ids.length + 2)
+		// the server did have to wait for the client
+		expect(probe.blockedWrites).toBeGreaterThan(0)
+		expect(probe.writesWhileBlocked).toBe(0)
 		expect(
 			warnings.filter((w) => w.name === 'MaxListenersExceededWarning'),
 		).toEqual([])
@@ -150,11 +194,16 @@ describe('streamNodes', () => {
 		const ids = Array.from({ length: 2000 }, (_, i) => i + 1)
 		const big = 'x'.repeat(20_000)
 		let read = 0
+		const probe = newProbe()
 		const url = await listen(
-			streamingApp(ids, (id) => {
-				read++
-				return { id, big }
-			}),
+			streamingApp(
+				ids,
+				(id) => {
+					read++
+					return { id, big }
+				},
+				probe,
+			),
 		)
 
 		await new Promise<void>((resolve) => {
@@ -166,11 +215,100 @@ describe('streamNodes', () => {
 			})
 			req.on('error', () => {})
 		})
-		// give the server a moment to notice the closed socket
-		await new Promise((resolve) => setTimeout(resolve, 200))
+		await probe.closed
+		const readAtClose = read
+		// one more loop turn: a running write may still finish
+		await new Promise((resolve) => setImmediate(resolve))
 
 		expect(read).toBeGreaterThan(0)
+		expect(read).toBeLessThanOrEqual(readAtClose + 1)
 		expect(read).toBeLessThan(ids.length)
+		expect(probe.ended).toBe(false)
+	})
+})
+
+describe('sendNodeList', () => {
+	afterEach(async () => {
+		await Promise.all(
+			servers
+				.splice(0)
+				.map((s) => new Promise((resolve) => s.close(resolve))),
+		)
+	})
+
+	function listApp(
+		nodes: Map<number, Record<string, unknown> & { id: number }>,
+		meta: Record<string, unknown> = {},
+	) {
+		const errors: Error[] = []
+		const a = express()
+		a.use(compression({ filter: compressionFilter, threshold: 1024 }))
+		a.get('/nodes', (req, res) => {
+			void sendNodeList(res, nodes as any, meta, (e) => errors.push(e))
+		})
+		return { a, errors }
+	}
+
+	it('streams the nodes in load order, gzipped', async () => {
+		const big = 'x'.repeat(2000)
+		const nodes = new Map(
+			[
+				{ id: 0xffff, virtual: true, big },
+				{ id: 7, big },
+				{ id: 1, isControllerNode: true, big },
+			].map((n) => [n.id, n]),
+		)
+		const { a } = listApp(nodes, { cntStatus: 'ok' })
+
+		const { headers, text } = await getGzip(`${await listen(a)}/nodes`)
+
+		expect(headers['content-encoding']).toBe('gzip')
+		const lines = parse(text)
+		expect(lines[0]).toEqual({ type: 'meta', total: 3, cntStatus: 'ok' })
+		expect(lines.slice(1, -1).map((l) => l.node.id)).toEqual([1, 7, 0xffff])
+		expect(lines.at(-1)).toEqual({ type: 'end' })
+	})
+
+	it('answers with a JSON error when it fails before sending anything', async () => {
+		const { a, errors } = listApp(new Map(), {
+			bad: {
+				toJSON() {
+					throw new Error('no meta')
+				},
+			},
+		})
+
+		const res = await fetch(`${await listen(a)}/nodes`)
+
+		expect(await res.json()).toEqual({ success: false, message: 'no meta' })
+		expect(errors.map((e) => e.message)).toEqual(['no meta'])
+	})
+
+	it('cuts the connection when a node fails mid-stream', async () => {
+		const nodes = new Map<number, any>([
+			[1, { id: 1 }],
+			[
+				2,
+				{
+					id: 2,
+					toJSON() {
+						throw new Error('bad node')
+					},
+				},
+			],
+		])
+		const { a, errors } = listApp(nodes)
+
+		const body = await fetch(`${await listen(a)}/nodes`).then(
+			(res) => res.text(),
+			(error: Error) => error,
+		)
+
+		// either the read fails, or the list arrives without its end line
+		if (typeof body === 'string') {
+			expect(body).not.toContain('"type":"end"')
+		}
+		expect(errors.map((e) => e.message)).toEqual(['bad node'])
 	})
 })
 
@@ -198,6 +336,26 @@ describe('GET /api/nodes', () => {
 				.map((s) => new Promise((resolve) => s.close(resolve))),
 		)
 		await rm(testStoreDir, { recursive: true, force: true })
+	})
+
+	it('refuses the list to a client that is not logged in', async () => {
+		const settings = jsonStore.get(storeConfig.settings) ?? {}
+		await jsonStore.put(storeConfig.settings, {
+			...settings,
+			gateway: { ...settings.gateway, authEnabled: true },
+		})
+		try {
+			const res = await fetch(`${await listen(app)}/api/nodes`, {
+				headers: { Accept: 'application/x-ndjson' },
+			})
+
+			expect(res.headers.get('content-type')).toMatch(
+				/^application\/json/,
+			)
+			expect(await res.json()).toMatchObject({ success: false, code: 3 })
+		} finally {
+			await jsonStore.put(storeConfig.settings, settings)
+		}
 	})
 
 	it('streams an empty list before the gateway starts', async () => {

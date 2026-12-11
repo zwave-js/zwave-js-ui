@@ -39,7 +39,10 @@ function controlledStream() {
 			headers: { 'Content-Type': 'application/x-ndjson' },
 		}),
 		send(line) {
-			controller.enqueue(encoder.encode(JSON.stringify(line) + '\n'))
+			this.sendRaw(JSON.stringify(line) + '\n')
+		},
+		sendRaw(text) {
+			controller.enqueue(encoder.encode(text))
 		},
 		close() {
 			controller.close()
@@ -160,6 +163,33 @@ describe('base store: streamed node list', () => {
 		expect(n.eventsQueue).toHaveLength(1)
 	})
 
+	it('does not add a background RSSI point the snapshot already holds', async () => {
+		const point = { timestamp: 10, channel0: -90 }
+		await run([
+			() => stream.send({ type: 'meta', total: 1 }),
+			() =>
+				store.applyNodeEvent(1, 'setStatistics', {
+					nodeId: 1,
+					statistics: { commandsTX: 5 },
+					bgRssi: { ...point },
+				}),
+			() => {
+				stream.send({
+					type: 'node',
+					node: node(1, {
+						isControllerNode: true,
+						bgRSSIPoints: [point],
+					}),
+				})
+				stream.send({ type: 'end' })
+			},
+		])
+
+		const n = store.getNode(1)
+		expect(n.bgRSSIPoints).toEqual([point])
+		expect(n.statistics).toEqual({ commandsTX: 5 })
+	})
+
 	it('removes a node deleted while its line was still on the way', async () => {
 		await run([
 			() => stream.send({ type: 'meta', total: 1 }),
@@ -221,6 +251,49 @@ describe('base store: streamed node list', () => {
 		await expect(
 			store.loadNodes({ onMeta: vi.fn() }),
 		).rejects.toMatchObject({ code: 3 })
+	})
+
+	it('reports an error page from a proxy by its HTTP status', async () => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(
+				async () =>
+					new Response('<html>Bad Gateway</html>', {
+						status: 502,
+						headers: { 'Content-Type': 'text/html' },
+					}),
+			),
+		)
+		await expect(store.loadNodes({ onMeta: vi.fn() })).rejects.toThrow(
+			'HTTP 502',
+		)
+		expect(store.nodesLoad.state).toBe('error')
+	})
+
+	it('fails on a line that is not JSON, keeping the nodes before it', async () => {
+		const done = store.loadNodes({ onMeta: vi.fn() })
+		stream.send({ type: 'meta', total: 2 })
+		stream.send({ type: 'node', node: node(1) })
+		stream.sendRaw('{"type":"node",\n')
+
+		await expect(done).rejects.toThrow(SyntaxError)
+		expect(store.nodes.map((n) => n.id)).toEqual([1])
+		expect(store.nodesLoad.state).toBe('error')
+	})
+
+	it('gives up when the list stops arriving', async () => {
+		const done = store.loadNodes({ onMeta: vi.fn() })
+		const failed = expect(done).rejects.toThrow('stopped arriving')
+		stream.send({ type: 'meta', total: 2 })
+		await vi.advanceTimersByTimeAsync(29000)
+		stream.send({ type: 'node', node: node(1) })
+		// each line restarts the wait
+		await vi.advanceTimersByTimeAsync(29000)
+		expect(store.nodesLoad.state).toBe('loading')
+
+		await vi.advanceTimersByTimeAsync(1000)
+		await failed
+		expect(store.nodes.map((n) => n.id)).toEqual([1])
 	})
 
 	it('a new load cancels the running one without errors', async () => {

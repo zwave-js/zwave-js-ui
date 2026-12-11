@@ -3343,7 +3343,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 		}
 	}
 
-	private async sendInitToSockets() {
+	private async announceNodesReload() {
 		this.sendToSocket(socketEvents.nodesReload, undefined)
 
 		// deprecated: clients that load state with INITED still get it pushed
@@ -7178,7 +7178,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 
 		logger.info(`Scanning network with homeid: ${homeHex}`)
 
-		await this.sendInitToSockets()
+		await this.announceNodesReload()
 
 		this.loadFakeNodes().catch((e) => {
 			logger.error(`Error while loading fake nodes: ${e.message}`)

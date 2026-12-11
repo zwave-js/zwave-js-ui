@@ -1,16 +1,21 @@
 import compression from 'compression'
 import type { Response } from 'express'
 import { setImmediate as nextLoop } from 'node:timers/promises'
-
-export const NDJSON_CONTENT_TYPE = 'application/x-ndjson'
+import { NDJSON_CONTENT_TYPE } from './shared.ts'
 
 /** compression's default filter, plus NDJSON which it does not know */
 export const compressionFilter: compression.CompressionFilter = (req, res) =>
 	compression.filter(req, res) ||
 	String(res.getHeader('Content-Type')).startsWith(NDJSON_CONTENT_TYPE)
 
-/** Nodes written between two flushes of the compressed output */
-const FLUSH_EVERY = 10
+/** Nodes written before other work on the server gets a turn */
+const YIELD_EVERY = 10
+
+/**
+ * Longest wait before written nodes leave the compressor, in ms. Each flush
+ * resets the gzip dictionary, so flushing per batch would cost bytes.
+ */
+const FLUSH_INTERVAL_MS = 250
 
 export type NodesStreamLine =
 	| ({ type: 'meta'; total: number } & Record<string, unknown>)
@@ -56,11 +61,11 @@ export async function streamNodes(
 	// asks buffering proxies (nginx) to pass lines through as they come
 	res.setHeader('X-Accel-Buffering', 'no')
 
-	const flush = async () => {
+	let lastFlush = 0
+	const flush = () => {
 		// added by the compression middleware, which buffers otherwise
 		;(res as Response & { flush?: () => void }).flush?.()
-		// let socket events and other requests run between batches
-		await nextLoop()
+		lastFlush = Date.now()
 	}
 
 	const write = async (line: NodesStreamLine) => {
@@ -73,8 +78,8 @@ export async function streamNodes(
 		})
 	}
 
-	await write({ type: 'meta', total: ids.length, ...meta })
-	await flush()
+	await write({ ...meta, type: 'meta', total: ids.length })
+	flush()
 
 	let written = 0
 	for (const id of ids) {
@@ -82,8 +87,36 @@ export async function streamNodes(
 		const node = getNode(id)
 		if (node === undefined) continue
 		await write({ type: 'node', node })
-		if (++written % FLUSH_EVERY === 0) await flush()
+		if (++written % YIELD_EVERY === 0) {
+			if (Date.now() - lastFlush >= FLUSH_INTERVAL_MS) flush()
+			// let socket events and other requests run between batches
+			await nextLoop()
+		}
 	}
 
 	if (!closed) res.end(JSON.stringify({ type: 'end' }) + '\n')
+}
+
+/**
+ * Answers a node list request with `nodes` streamed in load order. A failure
+ * before anything was sent answers with a JSON error; after that the
+ * connection is cut, so the client sees a list with no `end` line.
+ */
+export async function sendNodeList<T extends StreamedNode>(
+	res: Response,
+	nodes: Map<number, T> | undefined,
+	meta: Record<string, unknown>,
+	onError: (error: Error) => void,
+): Promise<void> {
+	const ids = sortNodesForLoad([...(nodes?.values() ?? [])]).map((n) => n.id)
+	try {
+		await streamNodes(res, meta, ids, (id) => nodes.get(id))
+	} catch (error) {
+		onError(error)
+		if (res.headersSent) {
+			res.destroy(error)
+		} else {
+			res.json({ success: false, message: error.message })
+		}
+	}
 }

@@ -416,6 +416,12 @@ const log = logger.get('App')
 
 /** Channels whose events change nodes, joined before the node list loads */
 const NODE_STATE_CHANNELS = ['controller', 'nodes', 'values', 'statistics']
+/** How long to wait for the node channels subscription, in ms */
+const NODES_SUBSCRIBE_TIMEOUT_MS = 10000
+/** Longest wait between two retries of a failed node list load, in ms */
+const NODES_RETRY_MAX_MS = 30000
+/** Error code of a request that failed authentication */
+const AUTH_FAILED_CODE = 3
 
 export default {
 	components: {
@@ -1333,10 +1339,11 @@ export default {
 		},
 		async reloadNodes(attempt = 0) {
 			clearTimeout(this.nodesRetryTimer)
+			const run = (this.nodesReloadRun = (this.nodesReloadRun ?? 0) + 1)
 			try {
 				// events sent while the list streams must reach this socket
 				await this.socket
-					.timeout(10000)
+					.timeout(NODES_SUBSCRIBE_TIMEOUT_MS)
 					.emitWithAck(socketActions.subscribe, {
 						channels: NODE_STATE_CHANNELS,
 					})
@@ -1347,14 +1354,16 @@ export default {
 			try {
 				await this.loadNodes({ onMeta: this.onStateMeta.bind(this) })
 			} catch (error) {
-				if (error.code === 3) {
+				if (error.code === AUTH_FAILED_CODE) {
 					this.logout()
 					return
 				}
 				log.error('Error while loading nodes', error)
+				// a newer reload owns the retries
+				if (run !== this.nodesReloadRun) return
 				if (attempt === 0) {
 					this.showSnackbar(
-						'Error while loading nodes, retrying...',
+						`Error while loading nodes: ${error.message}. Retrying...`,
 						'error',
 					)
 				}
@@ -1362,7 +1371,7 @@ export default {
 				if (!this.socket?.connected) return
 				this.nodesRetryTimer = setTimeout(
 					() => this.reloadNodes(attempt + 1),
-					Math.min(30000, 1000 * 2 ** attempt),
+					Math.min(NODES_RETRY_MAX_MS, 1000 * 2 ** attempt),
 				)
 			}
 		},

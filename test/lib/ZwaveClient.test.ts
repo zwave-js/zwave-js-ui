@@ -965,4 +965,27 @@ describe('#ZwaveClient', () => {
 			])
 		})
 	})
+	describe('#announceNodesReload()', () => {
+		it('tells channel subscribers to reload and pushes INIT only to INITED sockets', async () => {
+			const client = createClient()
+			const channelEmit = vi.fn()
+			const legacy = { data: { legacyInit: true }, emit: vi.fn() }
+			const modern = { data: {}, emit: vi.fn() }
+			const to = vi.fn(() => ({ emit: channelEmit }))
+			client['socket'] = {
+				to,
+				fetchSockets: vi.fn().mockResolvedValue([legacy, modern]),
+			} as any
+			const state = { nodes: [] }
+			vi.spyOn(client, 'getState').mockReturnValue(state as any)
+
+			await client['announceNodesReload']()
+			await new Promise((resolve) => process.nextTick(resolve))
+
+			expect(to).toHaveBeenCalledWith('nodes')
+			expect(channelEmit).toHaveBeenCalledWith('NODES_RELOAD', undefined)
+			expect(legacy.emit).toHaveBeenCalledWith('INIT', state)
+			expect(modern.emit).not.toHaveBeenCalled()
+		})
+	})
 })
