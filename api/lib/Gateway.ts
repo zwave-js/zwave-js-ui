@@ -668,9 +668,26 @@ export default class Gateway {
 	rediscoverNode(nodeID: number): void {
 		const node = this._zwave.nodes.get(nodeID)
 		if (node && !node.virtual) {
-			const oldTopics = Object.values(node.hassDevices || {}).map(
-				(d) => d.discoveryTopic,
-			)
+			// clear configs whose topic moved (rename or topic setting) before
+			// republishing, or HA drops the new config as a duplicate unique_id
+			if (
+				this.mqttEnabled &&
+				this.config.hassDiscovery &&
+				!this.config.manualDiscovery
+			) {
+				for (const d of Object.values(node.hassDevices || {})) {
+					if (
+						d.discoveryTopic &&
+						d.discoveryTopic !== this._getDiscoveryTopic(d, node)
+					) {
+						this._mqtt.publishEmpty(
+							d.discoveryTopic,
+							{ qos: 0, retain: true },
+							this.config.discoveryPrefix,
+						)
+					}
+				}
+			}
 
 			// delete all discovered values
 			this._onNodeRemoved(node)
@@ -684,24 +701,6 @@ export default class Gateway {
 			// iterate prioritized first, then the remaining
 			for (const id of this._getPriorityCCFirst(node.values)) {
 				this.discoverValue(node, id)
-			}
-
-			// a rename or a topic setting change moves the topic, so HA would keep the old retained config
-			if (this.mqttEnabled && this.config.hassDiscovery) {
-				const newTopics = new Set(
-					Object.values(node.hassDevices).map(
-						(d) => d.discoveryTopic,
-					),
-				)
-				for (const topic of new Set(oldTopics)) {
-					if (topic && !newTopics.has(topic)) {
-						this._mqtt.publishEmpty(
-							topic,
-							{ qos: 0, retain: true },
-							this.config.discoveryPrefix,
-						)
-					}
-				}
 			}
 
 			this._zwave.emitNodeUpdate(node, {

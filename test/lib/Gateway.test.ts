@@ -332,25 +332,34 @@ describe('#Gateway', () => {
 	})
 
 	describe('#rediscoverNode()', () => {
-		const rediscover = (oldTopics: string[], newTopic: string) => {
+		const rediscover = (config: Record<string, any>, oldTopic: string) => {
+			const order: string[] = []
 			const mqtt = {
 				disabled: false,
 				publish: vi.fn(),
-				publishEmpty: vi.fn(),
+				publishEmpty: vi.fn(() => order.push('clear')),
 			}
 			const node = {
 				id: 5,
+				name: 'Fenêtre',
+				loc: 'Cuisine',
 				deviceId: 'none',
 				values: { a: {} },
-				hassDevices: Object.fromEntries(
-					oldTopics.map((t, i) => [i, { discoveryTopic: t }]),
-				),
+				hassDevices: {
+					switch_switch: {
+						type: 'switch',
+						object_id: 'switch',
+						discoveryTopic: oldTopic,
+					},
+				},
 			}
 			const gateway = new Gateway(
 				{
 					type: 1,
 					hassDiscovery: true,
 					discoveryPrefix: 'homeassistant',
+					useNodeIdInDiscoveryTopic: true,
+					...config,
 				},
 				{
 					nodes: new Map([[5, node]]),
@@ -359,32 +368,75 @@ describe('#Gateway', () => {
 				mqtt as any,
 			)
 			closeWatchers()
-			vi.spyOn(gateway, 'discoverValue').mockImplementation((n: any) => {
-				n.hassDevices.x = { discoveryTopic: newTopic }
+			vi.spyOn(gateway, 'discoverValue').mockImplementation(() => {
+				order.push('publish')
 			})
 			gateway.rediscoverNode(5)
-			return mqtt.publishEmpty
+			return { publishEmpty: mqtt.publishEmpty, order }
 		}
+		const oldTopic = 'switch/Cuisine-Fenêtre/switch/config'
 
-		it('clears the old retained config when the topic moved', () => {
-			const publishEmpty = rediscover(
-				['switch/Cuisine-Fenêtre/switch/config'],
-				'switch/nodeID_5/switch/config',
-			)
+		it('clears a moved topic before publishing the new config', () => {
+			const { publishEmpty, order } = rediscover({}, oldTopic)
 			expect(publishEmpty).toHaveBeenCalledTimes(1)
 			expect(publishEmpty).toHaveBeenCalledWith(
-				'switch/Cuisine-Fenêtre/switch/config',
+				oldTopic,
 				{ qos: 0, retain: true },
 				'homeassistant',
 			)
+			expect(order).to.deep.equal(['clear', 'publish'])
 		})
 
 		it('keeps the config when the topic did not move', () => {
-			const publishEmpty = rediscover(
-				['switch/nodeID_5/switch/config'],
+			const { publishEmpty } = rediscover(
+				{},
 				'switch/nodeID_5/switch/config',
 			)
 			expect(publishEmpty).not.toHaveBeenCalled()
+		})
+
+		it('clears nothing with manual discovery or discovery off', () => {
+			expect(
+				rediscover({ manualDiscovery: true }, oldTopic).publishEmpty,
+			).not.toHaveBeenCalled()
+			expect(
+				rediscover({ hassDiscovery: false }, oldTopic).publishEmpty,
+			).not.toHaveBeenCalled()
+		})
+	})
+
+	describe('#discoverDevice()', () => {
+		it('uses the node id in the discovery topic when enabled', () => {
+			const gateway = new Gateway(
+				{
+					type: 1,
+					hassDiscovery: true,
+					useNodeIdInDiscoveryTopic: true,
+				},
+				{ homeHex: 'abcdef01' } as any,
+				{ disabled: false, getTopic: (t: string) => t } as any,
+			)
+			closeWatchers()
+			vi.spyOn(gateway, 'publishDiscovery').mockImplementation(() => {})
+			vi.spyOn(gateway, 'setDiscoveryAvailability').mockImplementation(
+				() => {},
+			)
+			const node = {
+				id: 7,
+				name: 'Fenêtre',
+				values: {},
+				deviceClass: {},
+				hassDevices: {},
+			} as unknown as ZUINode
+			gateway.discoverDevice(node, {
+				type: 'switch',
+				object_id: 'switch',
+				discovery_payload: {},
+				values: [],
+			} as any)
+			expect(node.hassDevices.switch_switch.discoveryTopic).to.equal(
+				'switch/nodeID_7/switch/config',
+			)
 		})
 	})
 
