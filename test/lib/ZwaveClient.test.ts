@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { Protocols } from '@zwave-js/core'
 import { ProvisioningEntryStatus } from 'zwave-js'
-import ZwaveClient from '../../api/lib/ZwaveClient.ts'
+import ZwaveClient, { MAX_CACHED_SNIPPETS } from '../../api/lib/ZwaveClient.ts'
 import jsonStore from '../../api/lib/jsonStore.ts'
 
 // Tests that only touch `throttledFunctions` skip the real constructor with
@@ -889,5 +889,80 @@ describe('#ZwaveClient', () => {
 				expect(clearSpy).toHaveBeenCalledWith(previous)
 			},
 		)
+	})
+
+	describe('#driverFunction() cache', () => {
+		let client: ZwaveClient
+
+		beforeEach(() => {
+			client = createClient()
+			client['driverFunctionCache'] = []
+			client['nextSnippetId'] = 0
+			client['_driver'] = { controller: { nodes: new Map() } } as any
+			client['_driverReady'] = true
+		})
+
+		it('keeps at most MAX_CACHED_SNIPPETS snippets with unique names', async () => {
+			const total = MAX_CACHED_SNIPPETS * 4
+			for (let i = 0; i < total; i++) {
+				await client.driverFunction(`return ${i}`)
+			}
+			const cached = client.cacheSnippets
+			expect(cached.length).toBe(MAX_CACHED_SNIPPETS)
+			const names = cached.map((s) => s.name)
+			expect(new Set(names).size).toBe(names.length)
+			expect(cached[0].content).toBe(
+				`return ${total - MAX_CACHED_SNIPPETS}`,
+			)
+			expect(cached[MAX_CACHED_SNIPPETS - 1].content).toBe(
+				`return ${total - 1}`,
+			)
+		})
+
+		it('evicts the oldest snippet only once the cap is exceeded', async () => {
+			for (let i = 0; i < MAX_CACHED_SNIPPETS; i++) {
+				await client.driverFunction(`return ${i}`)
+			}
+			expect(client.cacheSnippets.length).toBe(MAX_CACHED_SNIPPETS)
+			expect(client.cacheSnippets[0].content).toBe('return 0')
+
+			await client.driverFunction(`return ${MAX_CACHED_SNIPPETS}`)
+			expect(client.cacheSnippets.length).toBe(MAX_CACHED_SNIPPETS)
+			expect(client.cacheSnippets[0].content).toBe('return 1')
+		})
+
+		it('gives evicted code a new name when it runs again', async () => {
+			for (let i = 0; i <= MAX_CACHED_SNIPPETS; i++) {
+				await client.driverFunction(`return ${i}`)
+			}
+			await client.driverFunction('return 0')
+			const cached = client.cacheSnippets
+			expect(cached.length).toBe(MAX_CACHED_SNIPPETS)
+			expect(cached[cached.length - 1]).to.deep.equal({
+				name: `CACHED_${MAX_CACHED_SNIPPETS + 1}`,
+				content: 'return 0',
+			})
+		})
+
+		it('keeps code that runs again when the cap is exceeded', async () => {
+			for (let i = 0; i < MAX_CACHED_SNIPPETS; i++) {
+				await client.driverFunction(`return ${i}`)
+			}
+			await client.driverFunction('return 0')
+			await client.driverFunction(`return ${MAX_CACHED_SNIPPETS}`)
+			const contents = client.cacheSnippets.map((s) => s.content)
+			expect(contents).toContain('return 0')
+			expect(contents).not.toContain('return 1')
+		})
+
+		it('moves code that runs again to the newest position', async () => {
+			await client.driverFunction('return 1')
+			await client.driverFunction('return 2')
+			await client.driverFunction('return 1')
+			expect(client.cacheSnippets).to.deep.equal([
+				{ name: 'CACHED_1', content: 'return 2' },
+				{ name: 'CACHED_0', content: 'return 1' },
+			])
+		})
 	})
 })
