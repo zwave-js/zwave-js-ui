@@ -9,29 +9,36 @@ import useBaseStore from '../stores/base.js'
 export default function useNodeDetail(getNodeId) {
 	const store = useBaseStore()
 	const nodeId = computed(getNodeId)
+	let retained = null
 
 	watch(
 		nodeId,
-		(id, oldId) => {
-			if (oldId != null) store.releaseNodeDetail(oldId)
+		(id) => {
+			if (retained != null) store.releaseNodeDetail(retained)
+			retained = id
 			if (id != null) store.retainNodeDetail(id)
 		},
 		{ immediate: true },
 	)
 	onBeforeUnmount(() => {
-		if (nodeId.value != null) store.releaseNodeDetail(nodeId.value)
+		if (retained != null) store.releaseNodeDetail(retained)
 	})
 
 	const state = computed(() => store.nodeDetail.get(nodeId.value))
+	// a loaded detail stays on screen while a newer copy loads
+	const ready = computed(
+		() => state.value === 'loaded' || state.value === 'refreshing',
+	)
+	const error = computed(() => state.value === 'error')
 
 	return reactive({
-		// a loaded detail stays on screen while a newer copy loads
-		ready: computed(
-			() => state.value === 'loaded' || state.value === 'refreshing',
+		ready,
+		error,
+		loading: computed(
+			() => nodeId.value != null && !ready.value && !error.value,
 		),
-		error: computed(() => state.value === 'error'),
 		retry() {
-			store.ensureNodesDetail([nodeId.value]).catch(() => {})
+			void store.ensureNodesDetail([nodeId.value])
 		},
 	})
 }

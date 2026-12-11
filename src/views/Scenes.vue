@@ -279,8 +279,8 @@ export default {
 			}
 
 			if (!node.values) {
-				// on failure the dialog shows the error and a retry
-				await this.ensureNodesDetail([node.id]).catch(() => {})
+				// on failure the dialog says so; opening it again retries
+				await this.ensureNodesDetail([node.id])
 			}
 
 			let value = node.values?.find((v) => v.id === item.id)

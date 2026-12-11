@@ -32,6 +32,8 @@ export const NODE_DETAIL_KEYS = [
 
 export type NodeDetailKey = (typeof NODE_DETAIL_KEYS)[number]
 export type ZUINodeSummary = Omit<ZUINode, NodeDetailKey>
+/** A whole-node `NODE_UPDATED`: the client reloads the detail it has */
+export type ZUIStaleNodeSummary = ZUINodeSummary & { detailStale: true }
 export type ZUINodeDetail = Pick<ZUINode, 'id'> &
 	Partial<Pick<ZUINode, NodeDetailKey>>
 

@@ -31,14 +31,8 @@
 									:rules="validValue"
 									item-value="id"
 									:items="editedValue.node.values ?? []"
-									:loading="
-										!nodeDetail.ready && !nodeDetail.error
-									"
-									:error-messages="
-										nodeDetail.error
-											? 'Could not load the node values'
-											: []
-									"
+									:loading="nodeDetail.loading"
+									:error-messages="valuesError"
 								>
 									<template #selection="{ item }">
 										{{
@@ -126,9 +120,11 @@ export default {
 	setup(props) {
 		return {
 			// the value list needs the selected node detail
-			nodeDetail: useNodeDetail(() =>
-				props.modelValue ? props.editedValue?.node?.id : null,
-			),
+			nodeDetail: useNodeDetail(() => {
+				const id = props.modelValue ? props.editedValue?.node?.id : null
+				// a scene can name a node that is gone: nothing to load
+				return props.nodes?.some((n) => n.id === id) ? id : null
+			}),
 		}
 	},
 	watch: {
@@ -137,6 +133,9 @@ export default {
 		},
 	},
 	computed: {
+		valuesError() {
+			return this.nodeDetail.error ? 'Could not load the node values' : []
+		},
 		_value: {
 			get() {
 				return this.modelValue

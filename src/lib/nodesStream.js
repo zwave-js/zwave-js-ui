@@ -67,10 +67,13 @@ export async function fetchNodesList({ full = false, signal, onLine }) {
 
 	try {
 		touch()
-		const response = await fetch(`${API_BASE_URL}/nodes${full ? '?full=1' : ''}`, {
-			signal: controller.signal,
-			headers: { Accept: NDJSON_CONTENT_TYPE },
-		})
+		const response = await fetch(
+			`${API_BASE_URL}/nodes${full ? '?full=1' : ''}`,
+			{
+				signal: controller.signal,
+				headers: { Accept: NDJSON_CONTENT_TYPE },
+			},
+		)
 		const type = response.headers.get('Content-Type') ?? ''
 		if (!response.ok || !type.startsWith(NDJSON_CONTENT_TYPE)) {
 			// errors, auth and rate limits included, come back as a JSON body;

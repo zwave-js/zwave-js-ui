@@ -5,65 +5,22 @@ import {
 	describe,
 	expect,
 	it,
+	onTestFinished,
 	vi,
 } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
+import {
+	controlledStream,
+	fetchServing,
+	importBaseStore,
+	node,
+} from './base.test-helpers.js'
 
 let useBaseStore
 
 beforeAll(async () => {
-	const data = new Map()
-	vi.stubGlobal('localStorage', {
-		getItem: (k) => data.get(k) ?? null,
-		setItem: (k, v) => data.set(k, String(v)),
-		removeItem: (k) => data.delete(k),
-	})
-	// read when the store module loads
-	vi.stubGlobal('window', {
-		matchMedia: () => ({ matches: false, addEventListener() {} }),
-	})
-	useBaseStore = (await import('./base.js')).default
+	useBaseStore = await importBaseStore()
 })
-
-/** A fetch response whose NDJSON lines the test sends one by one */
-function controlledStream() {
-	let controller
-	const body = new ReadableStream({
-		start(c) {
-			controller = c
-		},
-	})
-	const encoder = new TextEncoder()
-	return {
-		response: new Response(body, {
-			headers: { 'Content-Type': 'application/x-ndjson' },
-		}),
-		send(line) {
-			this.sendRaw(JSON.stringify(line) + '\n')
-		},
-		sendRaw(text) {
-			controller.enqueue(encoder.encode(text))
-		},
-		close() {
-			controller.close()
-		},
-		error(reason) {
-			controller.error(reason)
-		},
-	}
-}
-
-/** Serves `streams` in order; an aborted request errors its body, like fetch */
-function fetchServing(streams) {
-	return vi.fn(async (url, { signal }) => {
-		const s = streams.shift()
-		signal.addEventListener('abort', () => s.error(signal.reason))
-		return s.response
-	})
-}
-
-/** A node summary, as the stream sends it */
-const node = (id, extra = {}) => ({ id, name: `n${id}`, ...extra })
 
 describe('base store: streamed node list', () => {
 	let store
@@ -119,10 +76,11 @@ describe('base store: streamed node list', () => {
 	it('replays events that arrived before the node line over the older snapshot', async () => {
 		// node 1 is known from an earlier load, its detail is open in a view
 		store.updateNode(node(1, { name: 'old' }))
-		store.setNodeDetailRequester(async () => [
-			{ id: 1, values: {}, eventsQueue: [] },
-		])
+		store.setNodeDetailRequester(async (ids, apply) =>
+			apply([{ id: 1, values: {}, eventsQueue: [] }]),
+		)
 		store.retainNodeDetail(1)
+		onTestFinished(() => store.releaseNodeDetail(1))
 		await vi.advanceTimersByTimeAsync(0)
 
 		await run([
@@ -313,176 +271,5 @@ describe('base store: streamed node list', () => {
 		await next
 
 		expect(store.nodes.map((n) => n.id)).toEqual([7])
-	})
-})
-
-describe('base store: node detail', () => {
-	let store
-	let requester
-
-	const detail = (id, extra = {}) => ({
-		id,
-		values: {
-			[`${id}-37-0-currentValue`]: {
-				id: `${id}-37-0-currentValue`,
-				nodeId: id,
-				value: false,
-			},
-		},
-		eventsQueue: [],
-		groups: [],
-		...extra,
-	})
-
-	beforeEach(() => {
-		vi.useFakeTimers()
-		setActivePinia(createPinia())
-		store = useBaseStore()
-		requester = vi.fn(async (ids) => ids.map((id) => detail(id)))
-		store.setNodeDetailRequester(requester)
-		store.updateNode(node(1))
-		store.updateNode(node(2))
-	})
-
-	afterEach(() => {
-		vi.useRealTimers()
-	})
-
-	const valueUpdate = (nodeId, value) => ({
-		id: `${nodeId}-37-0-currentValue`,
-		nodeId,
-		value,
-	})
-
-	it('loads the detail once, sharing the running request', async () => {
-		await Promise.all([
-			store.ensureNodesDetail([1]),
-			store.ensureNodesDetail([1, 2]),
-		])
-		await store.ensureNodesDetail([1])
-
-		expect(requester.mock.calls).toEqual([[[1]], [[2]]])
-		expect(store.nodeDetail.get(1)).toBe('loaded')
-		expect(store.getNode(1).values).toEqual([
-			expect.objectContaining({ value: false, newValue: false }),
-		])
-	})
-
-	it('drops value and node events until the detail is loaded', async () => {
-		let reply
-		requester.mockImplementation(
-			(ids) =>
-				new Promise(
-					(resolve) =>
-						(reply = () => resolve(ids.map((id) => detail(id)))),
-				),
-		)
-
-		// a summary-only node has no values to update
-		store.updateValue(valueUpdate(1, true))
-		store.addNodeEvent({ nodeId: 1, event: { time: 1, event: 'x' } })
-		expect(store.getNode(1).values).toBeUndefined()
-
-		const loading = store.ensureNodesDetail([1])
-		// sent before the reply, so the reply holds it already
-		store.updateValue(valueUpdate(1, true))
-		reply()
-		await loading
-
-		expect(store.getNode(1).values[0].value).toBe(false)
-		store.updateValue(valueUpdate(1, true))
-		expect(store.getNode(1).values[0].value).toBe(true)
-	})
-
-	it('applies detail fields of partial updates only when the detail is loaded', async () => {
-		store.updateNode({ id: 1, groups: [{ id: 1 }], name: 'a' }, true)
-		expect(store.getNode(1)).toMatchObject({ name: 'a' })
-		expect(store.getNode(1).groups).toBeUndefined()
-
-		await store.ensureNodesDetail([1])
-		store.updateNode({ id: 1, groups: [{ id: 2 }] }, true)
-		expect(store.getNode(1).groups).toEqual([{ id: 2 }])
-	})
-
-	it('on a stale notice reloads the detail views show and drops the rest', async () => {
-		store.retainNodeDetail(1)
-		await store.ensureNodesDetail([1, 2])
-		requester.mockClear()
-		requester.mockImplementation(async (ids) =>
-			ids.map((id) => detail(id, { groups: [{ id: 9 }] })),
-		)
-
-		store.updateNode({ ...node(1), detailStale: true })
-		store.updateNode({ ...node(2), detailStale: true })
-		await vi.advanceTimersByTimeAsync(300)
-
-		expect(requester.mock.calls).toEqual([[[1]]])
-		expect(store.getNode(1).groups).toEqual([{ id: 9 }])
-		expect(store.getNode(1).detailStale).toBeUndefined()
-		expect(store.nodeDetail.has(2)).toBe(false)
-		expect(store.getNode(2).values).toBeUndefined()
-	})
-
-	it('a reply overtaken by a newer request is ignored', async () => {
-		const replies = []
-		requester.mockImplementation(
-			(ids) => new Promise((resolve) => replies.push(resolve)),
-		)
-		store.retainNodeDetail(1)
-		// the node changes while its detail loads: it is requested again
-		store.updateNode({ ...node(1), detailStale: true })
-		await vi.advanceTimersByTimeAsync(300)
-		expect(replies).toHaveLength(2)
-
-		replies[1]([detail(1, { groups: [{ id: 'new' }] })])
-		await vi.advanceTimersByTimeAsync(0)
-		replies[0]([detail(1, { groups: [{ id: 'old' }] })])
-		await vi.advanceTimersByTimeAsync(0)
-
-		expect(store.getNode(1).groups).toEqual([{ id: 'new' }])
-		expect(store.nodeDetail.get(1)).toBe('loaded')
-	})
-
-	it('a failed load can be retried', async () => {
-		requester.mockRejectedValueOnce(new Error('timeout'))
-		await expect(store.ensureNodesDetail([1])).rejects.toThrow('timeout')
-		expect(store.nodeDetail.get(1)).toBe('error')
-
-		await store.ensureNodesDetail([1])
-		expect(store.nodeDetail.get(1)).toBe('loaded')
-	})
-
-	it('ignores a reply for a node removed meanwhile, or unknown to the server', async () => {
-		requester.mockImplementation(async () => [detail(1), detail(2)])
-		const loading = store.ensureNodesDetail([1, 2, 3])
-		store.removeNode({ id: 2 })
-		await expect(loading).resolves.toBeUndefined()
-
-		expect(store.nodeDetail.get(1)).toBe('loaded')
-		expect(store.nodeDetail.has(2)).toBe(false)
-		expect(store.nodeDetail.get(3)).toBe('error')
-	})
-
-	it('a node list reload refreshes the detail views show', async () => {
-		store.retainNodeDetail(1)
-		await store.ensureNodesDetail([1, 2])
-		store.releaseNodeDetail(1)
-		store.retainNodeDetail(1)
-		requester.mockClear()
-
-		const stream = controlledStream()
-		vi.stubGlobal('fetch', fetchServing([stream]))
-		const done = store.loadNodes({ onMeta: vi.fn() })
-		stream.send({ type: 'meta', total: 2 })
-		stream.send({ type: 'node', node: node(1) })
-		stream.send({ type: 'node', node: node(2) })
-		stream.send({ type: 'end' })
-		stream.close()
-		await done
-		await vi.advanceTimersByTimeAsync(0)
-
-		expect(requester.mock.calls).toEqual([[[1]]])
-		expect(store.nodeDetail.get(1)).toBe('loaded')
-		expect(store.nodeDetail.has(2)).toBe(false)
 	})
 })

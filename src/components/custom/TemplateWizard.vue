@@ -367,7 +367,7 @@ export default {
 			const configMap = new Map()
 			if (matchingNode) {
 				// without it, the config DB metadata still applies
-				await this.ensureNodesDetail([matchingNode.id]).catch(() => {})
+				await this.ensureNodesDetail([matchingNode.id])
 				const prefix = `${matchingNode.id}-112-`
 				for (const v of matchingNode.values ?? []) {
 					if (v.id.startsWith(prefix)) {
@@ -417,8 +417,9 @@ export default {
 				const node = this.nodes.find((n) => n && n.id === nodeId)
 				if (node) {
 					// a failure ends up in the check below
-					await this.ensureNodesDetail([node.id]).catch(() => {})
+					await this.ensureNodesDetail([node.id])
 				}
+				if (this.selectedNodeId !== requestedId) return
 				if (!node || !node.values) {
 					this.showSnackbar(
 						'Node not found or has no values',

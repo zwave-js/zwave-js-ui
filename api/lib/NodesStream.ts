@@ -111,10 +111,10 @@ export async function streamNodes(
 }
 
 /**
- * Answers a node list request with `nodes` streamed in load order, each one
- * written as `toLine` returns it. A failure
- * before anything was sent answers with a JSON error; after that the
- * connection is cut, so the client sees a list with no `end` line.
+ * Answers a node list request with `nodes` streamed in load order, each
+ * written as `toLine` returns it. A failure before anything was sent answers
+ * with a JSON error; after that the connection is cut, so the client sees a
+ * list with no `end` line.
  */
 export async function sendNodeList<T extends StreamedNode>(
 	res: Response,

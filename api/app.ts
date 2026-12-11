@@ -14,7 +14,7 @@ import * as loggers from './lib/logger.ts'
 import { logContainer } from './lib/logger.ts'
 import { loadCertKey } from './lib/tlsCert.ts'
 import MqttClient from './lib/MqttClient.ts'
-import SocketManager from './lib/SocketManager.ts'
+import SocketManager, { syncLegacyNodesRoom } from './lib/SocketManager.ts'
 import type { CallAPIResult, ZwaveConfig } from './lib/ZwaveClient.ts'
 import ZWaveClient from './lib/ZwaveClient.ts'
 import multer, { diskStorage } from 'multer'
@@ -704,13 +704,14 @@ function setupSocket(server: HttpServer) {
 		// Server: https://socket.io/docs/v4/server-application-structure/#all-event-handlers-are-registered-in-the-indexjs-file
 		// Client: https://socket.io/docs/v4/client-api/#socketemiteventname-args
 		// deprecated: the UI loads nodes from GET /api/nodes
-		socket.on(inboundEvents.init, (data, cb = noop) => {
+		socket.on(inboundEvents.init, async (data, cb = noop) => {
 			if (!socket.data.legacyInit) {
 				logger.warn(
 					`Client ${socket.handshake.address} (${socket.handshake.headers['user-agent'] ?? 'unknown agent'}) loads state with the deprecated INITED event: use GET /api/nodes`,
 				)
 			}
 			socket.data.legacyInit = true
+			await syncLegacyNodesRoom(socket)
 			cb({
 				...(gw.zwave ? { nodes: gw.zwave.getNodes() } : {}),
 				...currentStateMeta(),
@@ -834,6 +835,7 @@ function setupSocket(server: HttpServer) {
 			for (const channel of validChannels) {
 				await socket.join(channel)
 			}
+			await syncLegacyNodesRoom(socket)
 
 			// report current subscriptions (exclude socket's auto-joined room)
 			const subscribed = [...socket.rooms].filter(
@@ -854,6 +856,7 @@ function setupSocket(server: HttpServer) {
 			for (const channel of validChannels) {
 				await socket.leave(channel)
 			}
+			await syncLegacyNodesRoom(socket)
 
 			const subscribed = [...socket.rooms].filter(
 				(r) => r !== socket.id && Object.hasOwn(channelMap, r),
@@ -1630,7 +1633,7 @@ app.post(
 // node list as NDJSON, streamed so the UI can render it while it loads.
 // Node summaries by default, `?full=1` for whole nodes (export)
 app.get('/api/nodes', nodesLimiter, isAuthenticated, async function (req, res) {
-	const full = req.query.full === '1'
+	const full = req.query.full === '1' || req.query.full === 'true'
 	await sendNodeList(
 		res,
 		gw?.zwave?.nodes,

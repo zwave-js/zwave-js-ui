@@ -5,7 +5,7 @@ import { module } from './logger.ts'
 import type { Socket } from 'socket.io'
 import { Server as SocketServer } from 'socket.io'
 import { TypedEventEmitter } from './EventEmitter.ts'
-import { inboundEvents } from './SocketEvents.ts'
+import { inboundEvents, LEGACY_NODES_ROOM } from './SocketEvents.ts'
 
 const logger = module('Socket')
 
@@ -19,6 +19,15 @@ export interface SocketManagerEventCallbacks {
 		event: 'connection' | 'disconnect',
 		sockets: Map<string, Socket>,
 	) => void
+}
+
+/** Puts `socket` in `LEGACY_NODES_ROOM` when it used `INITED` and is in the `nodes` channel */
+export async function syncLegacyNodesRoom(socket: Socket) {
+	if (socket.data.legacyInit && socket.rooms.has('nodes')) {
+		await socket.join(LEGACY_NODES_ROOM)
+	} else {
+		await socket.leave(LEGACY_NODES_ROOM)
+	}
 }
 
 export type SocketManagerEvents = Extract<

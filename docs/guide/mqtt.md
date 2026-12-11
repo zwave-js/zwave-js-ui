@@ -863,8 +863,9 @@ Payload:
 getNodesDetail(nodeIds: number[]): ZUINodeDetail[];
 ```
 
-Get the detail fields (see `NODE_DETAIL_KEYS`) of the given nodes.
-Unknown ids are skipped.
+Get the detail fields of the given nodes: `values`, `deviceConfig`,
+`hassDevices`, `eventsQueue`, `bgRSSIPoints`, `groups`, `schedule`,
+`userCodes` and `accessControl`. Unknown ids are skipped.
 
 <details>
 <summary>Mqtt usage</summary>

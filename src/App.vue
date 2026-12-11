@@ -429,6 +429,8 @@ const NODES_RETRY_MAX_MS = 30000
 const NODES_RETRY_BASE_MS = 1000
 /** Error code of a request that failed authentication */
 const AUTH_FAILED_CODE = 3
+/** How long to wait for node detail, in ms */
+const NODE_DETAIL_TIMEOUT_MS = 30000
 
 export default {
 	components: {
@@ -1351,6 +1353,37 @@ export default {
 			}
 			this.debugCaptureActive = data.debugCaptureActive
 		},
+		/**
+		 * Asks the server for the detail of `ids` and hands it to `apply`
+		 * inside the ack callback: an event sent after the reply can arrive
+		 * in the same transport packet, and runs right after this callback.
+		 */
+		requestNodesDetail(ids, apply) {
+			// the views offer a retry, and a reconnect reloads what they show
+			if (!this.socket.connected) {
+				return Promise.reject(new Error('Not connected'))
+			}
+			return new Promise((resolve, reject) => {
+				this.socket
+					.timeout(NODE_DETAIL_TIMEOUT_MS)
+					.emit(
+						socketActions.zwave,
+						{ api: 'getNodesDetail', args: [ids] },
+						(error, response) => {
+							try {
+								if (error) throw error
+								if (!response.success) {
+									throw new Error(response.message)
+								}
+								apply(response.result)
+								resolve()
+							} catch (e) {
+								reject(e)
+							}
+						},
+					)
+			})
+		},
 		async reloadNodes(attempt = 0) {
 			clearTimeout(nodesRetryTimer)
 			const run = ++nodesReloadRun
@@ -1451,22 +1484,7 @@ export default {
 				'znifferState',
 			])
 
-			this.setNodeDetailRequester(async (ids) => {
-				// the views offer a retry, and a reconnect reloads what they show
-				if (!this.socket.connected) {
-					throw new Error('Not connected')
-				}
-				const response = await this.socket
-					.timeout(30000)
-					.emitWithAck(socketActions.zwave, {
-						api: 'getNodesDetail',
-						args: [ids],
-					})
-				if (!response.success) {
-					throw new Error(response.message)
-				}
-				return response.result
-			})
+			this.setNodeDetailRequester(this.requestNodesDetail)
 
 			this.socket.on('connect', () => {
 				this.updateStatus('Connected', 'success')

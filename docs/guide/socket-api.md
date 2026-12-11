@@ -118,9 +118,9 @@ const { result } = await socket.emitWithAck("ZWAVE_API", {
 // [{ id: 2, values: {...}, groups: [...], ... }, { id: 5, ... }]
 ```
 
-Unknown ids are left out of the result. `NODE_UPDATED` events that carry a whole node send its summary with `detailStale: true`: load the detail again if you keep it. Value and node events change the detail you loaded; drop the ones that arrive while a `getNodesDetail` call is running, its reply already holds them.
+Unknown ids are left out of the result. `NODE_UPDATED` events that carry a whole node send its summary with `detailStale: true`: load the detail again if you keep it. `NODE_FOUND`, `NODE_ADDED` and `NODE_REMOVED` carry summaries too. Value and node events change the detail you loaded; drop the ones that arrive while a `getNodesDetail` call is running, its reply already holds them.
 
-The `INITED` socket event, which returns the full state with whole nodes through its acknowledgement callback, still works but is **deprecated**: on large networks its single large message can take longer than the Socket.IO transport upgrade allows on slow links.
+The `INITED` socket event, which returns the full state with whole nodes through its acknowledgement callback, still works but is **deprecated**: on large networks its single large message can take longer than the Socket.IO transport upgrade allows on slow links. A socket that sent `INITED` keeps getting whole nodes, with no `detailStale`, in `NODE_FOUND`, `NODE_ADDED`, `NODE_REMOVED` and `NODE_UPDATED`, as before.
 
 ## Example: minimal external client
 
