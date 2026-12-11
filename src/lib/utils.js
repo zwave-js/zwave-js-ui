@@ -474,12 +474,12 @@ export function deviceNameList(devices, device) {
 	)
 }
 
-/** Index of another entry setting the same value for one of the entry devices, or -1 */
-export function overlappingEntryIndex(values, entry, index) {
+// true when another entry sets the same value for one of the entry devices
+export function hasOverlappingEntry(values, entry, editedIndex) {
 	const ids = deviceIdList(entry.device)
-	return values.findIndex(
+	return values.some(
 		(v, i) =>
-			i !== index &&
+			i !== editedIndex &&
 			v.value?.id === entry.value?.id &&
 			deviceIdList(v.device).some((id) => ids.includes(id)),
 	)

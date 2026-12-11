@@ -2273,7 +2273,7 @@ import {
 	isUndef,
 	deepEqual,
 	deviceNameList,
-	overlappingEntryIndex,
+	hasOverlappingEntry,
 	requiredRule,
 } from '../lib/utils'
 import {
@@ -2925,17 +2925,16 @@ export default {
 				this.editedIndex = -1
 			}, 300)
 		},
-		deviceNames(deviceIDs) {
-			return deviceNameList(this.devices, deviceIDs).join(', ')
+		deviceNames(device) {
+			return deviceNameList(this.devices, device).join(', ')
 		},
 		saveValue() {
-			const values = this.newGateway.values
 			if (
-				overlappingEntryIndex(
-					values,
+				hasOverlappingEntry(
+					this.newGateway.values,
 					this.editedValue,
 					this.editedIndex,
-				) > -1
+				)
 			) {
 				this.showSnackbar(
 					'Another entry already configures this value for one of these devices, only one of them will take effect',

@@ -33,7 +33,7 @@ The Device values configuration table can be found under [General](#general) sec
 ![Gateway values](../_images/gateway_values_table.png)
 
 > [!NOTE]
-> Only one entry per device and valueId takes effect. When two entries cover the same valueId for a device, the topic and the other options come from the first entry in the table, so the UI warns you when you save an overlapping entry.
+> Avoid two entries for the same valueId and device: they conflict. The topic and the other options come from the first entry in the table, while polling comes from the last entry that enables it. The UI warns you when you save an overlapping entry.
 
 > [!NOTE]
 > In order to appear in the dropdown list a device must have completed its interview so if you don't find it there please wait for the interview to complete.

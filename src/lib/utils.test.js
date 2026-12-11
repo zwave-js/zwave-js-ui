@@ -6,7 +6,7 @@ import {
 	getSupportedProtocols,
 	deviceIdList,
 	deviceNameList,
-	overlappingEntryIndex,
+	hasOverlappingEntry,
 	requiredRule,
 	sharedDeviceValues,
 } from './utils.js'
@@ -192,18 +192,13 @@ describe('requiredRule', () => {
 	})
 })
 
-describe('device values entries saved before multi-device support', () => {
+describe('deviceNameList', () => {
 	const devices = [
-		{ value: 'dev1', name: 'Switch', values: [{ id: 'v1' }] },
-		{ value: 'dev2', name: 'Dimmer', values: [{ id: 'v1' }] },
+		{ value: 'dev1', name: 'Switch' },
+		{ value: 'dev2', name: 'Dimmer' },
 	]
 
-	it('select a string device as one entry', () => {
-		expect(deviceIdList('dev1')).toEqual(['dev1'])
-		expect(sharedDeviceValues(devices, 'dev1')).toEqual([{ id: 'v1' }])
-	})
-
-	it('show the name of a string device', () => {
+	it('names a string device (entries saved before multi-device) and a list', () => {
 		expect(deviceNameList(devices, 'dev1')).toEqual(['Switch'])
 		expect(deviceNameList(devices, ['dev1', 'dev2'])).toEqual([
 			'Switch',
@@ -213,7 +208,7 @@ describe('device values entries saved before multi-device support', () => {
 	})
 })
 
-describe('overlappingEntryIndex', () => {
+describe('hasOverlappingEntry', () => {
 	const values = [
 		{ device: 'dev1', value: { id: 'v1' } },
 		{ device: ['dev2', 'dev3'], value: { id: 'v1' } },
@@ -221,30 +216,30 @@ describe('overlappingEntryIndex', () => {
 
 	it('finds another entry with the same value and a shared device', () => {
 		const entry = { device: ['dev1', 'dev4'], value: { id: 'v1' } }
-		expect(overlappingEntryIndex(values, entry, -1)).toBe(0)
+		expect(hasOverlappingEntry(values, entry, -1)).toBe(true)
 		expect(
-			overlappingEntryIndex(values, { ...entry, device: 'dev3' }, -1),
-		).toBe(1)
+			hasOverlappingEntry(values, { ...entry, device: 'dev3' }, -1),
+		).toBe(true)
 	})
 
 	it('ignores the edited entry itself', () => {
-		expect(overlappingEntryIndex(values, values[0], 0)).toBe(-1)
+		expect(hasOverlappingEntry(values, values[0], 0)).toBe(false)
 	})
 
 	it('ignores other values and other devices', () => {
 		expect(
-			overlappingEntryIndex(
+			hasOverlappingEntry(
 				values,
 				{ device: 'dev1', value: { id: 'v2' } },
 				-1,
 			),
-		).toBe(-1)
+		).toBe(false)
 		expect(
-			overlappingEntryIndex(
+			hasOverlappingEntry(
 				values,
 				{ device: 'dev4', value: { id: 'v1' } },
 				-1,
 			),
-		).toBe(-1)
+		).toBe(false)
 	})
 })
