@@ -5,69 +5,21 @@ import {
 	describe,
 	expect,
 	it,
+	onTestFinished,
 	vi,
 } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
+import {
+	controlledStream,
+	fetchServing,
+	importBaseStore,
+	node,
+} from './base.test-helpers.js'
 
 let useBaseStore
 
 beforeAll(async () => {
-	const data = new Map()
-	vi.stubGlobal('localStorage', {
-		getItem: (k) => data.get(k) ?? null,
-		setItem: (k, v) => data.set(k, String(v)),
-		removeItem: (k) => data.delete(k),
-	})
-	// read when the store module loads
-	vi.stubGlobal('window', {
-		matchMedia: () => ({ matches: false, addEventListener() {} }),
-	})
-	useBaseStore = (await import('./base.js')).default
-})
-
-/** A fetch response whose NDJSON lines the test sends one by one */
-function controlledStream() {
-	let controller
-	const body = new ReadableStream({
-		start(c) {
-			controller = c
-		},
-	})
-	const encoder = new TextEncoder()
-	return {
-		response: new Response(body, {
-			headers: { 'Content-Type': 'application/x-ndjson' },
-		}),
-		send(line) {
-			this.sendRaw(JSON.stringify(line) + '\n')
-		},
-		sendRaw(text) {
-			controller.enqueue(encoder.encode(text))
-		},
-		close() {
-			controller.close()
-		},
-		error(reason) {
-			controller.error(reason)
-		},
-	}
-}
-
-/** Serves `streams` in order; an aborted request errors its body, like fetch */
-function fetchServing(streams) {
-	return vi.fn(async (url, { signal }) => {
-		const s = streams.shift()
-		signal.addEventListener('abort', () => s.error(signal.reason))
-		return s.response
-	})
-}
-
-const node = (id, extra = {}) => ({
-	id,
-	name: `n${id}`,
-	values: {},
-	eventsQueue: [],
-	...extra,
+	useBaseStore = await importBaseStore()
 })
 
 describe('base store: streamed node list', () => {
@@ -122,6 +74,15 @@ describe('base store: streamed node list', () => {
 	})
 
 	it('replays events that arrived before the node line over the older snapshot', async () => {
+		// node 1 is known from an earlier load, its detail is open in a view
+		store.updateNode(node(1, { name: 'old' }))
+		store.setNodeDetailRequester(async (ids, apply) =>
+			apply([{ id: 1, values: {}, eventsQueue: [] }]),
+		)
+		store.retainNodeDetail(1)
+		onTestFinished(() => store.releaseNodeDetail(1))
+		await vi.advanceTimersByTimeAsync(0)
+
 		await run([
 			() => stream.send({ type: 'meta', total: 1 }),
 			() => {
@@ -142,29 +103,34 @@ describe('base store: streamed node list', () => {
 				})
 			},
 			() => {
-				// the snapshot was taken before the events and already holds
-				// the node event, which must not be added twice
-				stream.send({
-					type: 'node',
-					node: node(1, {
-						name: 'old',
-						eventsQueue: [
-							{ time: 10, event: 'notification', args: [] },
-						],
-					}),
-				})
+				// the snapshot was taken before the events
+				stream.send({ type: 'node', node: node(1, { name: 'old' }) })
+			},
+			() => {
+				const n = store.getNode(1)
+				expect(n.name).toBe('new')
+				expect(n.statistics).toEqual({ commandsTX: 5 })
+				// applied live already, the replay must not add it again
+				expect(n.eventsQueue).toHaveLength(1)
 				stream.send({ type: 'end' })
 			},
 		])
-
-		const n = store.getNode(1)
-		expect(n.name).toBe('new')
-		expect(n.statistics).toEqual({ commandsTX: 5 })
-		expect(n.eventsQueue).toHaveLength(1)
 	})
 
-	it('does not add a background RSSI point the snapshot already holds', async () => {
+	it('does not add a background RSSI point twice', async () => {
 		const point = { timestamp: 10, channel0: -90 }
+		// the controller detail is open in a view: its points are live
+		store.updateNode(node(1, { isControllerNode: true }))
+		const requester = vi.fn(async (ids, apply) =>
+			apply([{ id: 1, bgRSSIPoints: [] }]),
+		)
+		store.setNodeDetailRequester(requester)
+		store.retainNodeDetail(1)
+		onTestFinished(() => store.releaseNodeDetail(1))
+		await vi.advanceTimersByTimeAsync(0)
+		// the refetch after the load stays pending: what is checked is the replay
+		requester.mockImplementation(() => new Promise(() => {}))
+
 		await run([
 			() => stream.send({ type: 'meta', total: 1 }),
 			() =>
@@ -176,10 +142,7 @@ describe('base store: streamed node list', () => {
 			() => {
 				stream.send({
 					type: 'node',
-					node: node(1, {
-						isControllerNode: true,
-						bgRSSIPoints: [point],
-					}),
+					node: node(1, { isControllerNode: true }),
 				})
 				stream.send({ type: 'end' })
 			},

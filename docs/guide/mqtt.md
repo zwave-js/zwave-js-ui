@@ -857,6 +857,33 @@ Payload:
 
 </details>
 
+#### `getNodesDetail`
+
+```ts
+getNodesDetail(nodeIds: number[]): ZUINodeDetail[];
+```
+
+Get the detail fields of the given nodes: `values`, `deviceConfig`,
+`hassDevices`, `eventsQueue`, `bgRSSIPoints`, `groups`, `schedule`,
+`userCodes` and `accessControl`. Unknown ids are skipped.
+
+<details>
+<summary>Mqtt usage</summary>
+
+Topic: `zwave/_CLIENTS/ZWAVE_GATEWAY-<mqtt_name>/api/getNodesDetail/set`
+
+Payload:
+
+```json
+{
+	"args": [
+		nodeIds
+	]
+}
+```
+
+</details>
+
 #### `getInfo`
 
 ```ts

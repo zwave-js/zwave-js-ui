@@ -11,6 +11,7 @@ import logger from '../lib/logger'
 import { Settings } from '../modules/Settings'
 import NodesLoad from '../lib/NodesLoad'
 import { fetchNodesList } from '../lib/nodesStream'
+import { NODE_DETAIL_KEYS } from '@server/lib/shared'
 
 const settings = new Settings(localStorage)
 
@@ -26,6 +27,32 @@ let currentLoad = null
 const copyArgs = (args) =>
 	args.map((a) => (a && typeof a === 'object' ? { ...a } : a))
 
+/** How long stale node detail waits before it is reloaded, in ms */
+const DETAIL_REFRESH_MS = 300
+
+/**
+ * Asks the server for node detail: (ids, apply) => Promise, where `apply`
+ * gets the details as soon as they arrive (see `setNodeDetailRequester`)
+ */
+let requestNodesDetail = null
+/** Running detail request per node id: { promise } */
+const detailRequests = new Map()
+/** How many mounted views show each node's detail */
+const detailUsers = new Map()
+/** Nodes whose detail went stale, reloaded together after a short wait */
+const staleDetail = new Set()
+let staleDetailTimer
+
+/** The server keys values by id, the UI keeps them in a list */
+export function toValueList(values) {
+	const list = []
+	for (const k in values) {
+		values[k].newValue = values[k].value
+		list.push(values[k])
+	}
+	return list
+}
+
 const useBaseStore = defineStore('base', {
 	state: () => ({
 		inited: false,
@@ -37,6 +64,12 @@ const useBaseStore = defineStore('base', {
 		nodes: [],
 		nodesMap: new Map(),
 		nodesLoad: { state: 'idle', received: 0, total: 0 },
+		/**
+		 * Detail (values, groups, ...) of each node, loaded on demand:
+		 * 'loading', 'loaded', 'refreshing' (loaded, a newer copy is on its
+		 * way) or 'error'. Nodes missing here have no detail.
+		 */
+		nodeDetail: new Map(),
 		user: {},
 		tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
 		locale: undefined, // uses default browser locale
@@ -250,6 +283,7 @@ const useBaseStore = defineStore('base', {
 			}
 		},
 		setValue(valueId) {
+			if (!this.isDetailLive(valueId.nodeId)) return
 			const toReplace = this.getValue(valueId)
 			const node = this.getNode(valueId.nodeId)
 
@@ -264,6 +298,7 @@ const useBaseStore = defineStore('base', {
 			}
 		},
 		updateValue(data) {
+			if (!this.isDetailLive(data.nodeId)) return
 			const valueId = this.getValue(data)
 
 			if (valueId) {
@@ -279,6 +314,7 @@ const useBaseStore = defineStore('base', {
 			}
 		},
 		removeValue(data) {
+			if (!this.isDetailLive(data.nodeId)) return
 			const valueId = this.getValue(data)
 			if (valueId) {
 				const node = this.getNode(data.nodeId)
@@ -308,15 +344,20 @@ const useBaseStore = defineStore('base', {
 			// - on different interview stages updates, isPartial = true
 			// - on node ready, isPartial = false
 
-			const values = []
+			if (n.detailStale) {
+				delete n.detailStale
+				this.onNodeDetailStale(n.id)
+			}
 
-			// transform values object in array
-			if (n.values) {
-				for (const k in n.values) {
-					n.values[k].newValue = n.values[k].value
-					values.push(n.values[k])
+			// detail changes only count once the detail is loaded
+			if (isPartial && !this.isDetailLive(n.id)) {
+				for (const key of NODE_DETAIL_KEYS) {
+					delete n[key]
 				}
-				n.values = values
+			}
+
+			if (n.values) {
+				n.values = toValueList(n.values)
 			}
 
 			if (index >= 0) {
@@ -358,16 +399,22 @@ const useBaseStore = defineStore('base', {
 			// using this.nodes = [] doesn't work for reactivity
 			this.nodes.splice(0, this.nodes.length)
 			this.nodesMap = new Map()
+			// the detail went with the nodes
+			this.nodeDetail.clear()
+			detailRequests.clear()
 		},
 		/** Applies streamed nodes, then the events kept for each of them */
 		upsertNodes(nodes, session) {
 			for (const node of nodes) {
 				// the streamed node replaces the old copy: JSON leaves out
-				// the fields the server cleared meanwhile
+				// the fields the server cleared meanwhile. Loaded detail stays
+				// until its reload, see loadNodes
 				const old = this.getNode(node.id)
 				if (old) {
 					for (const key of Object.keys(old)) {
-						if (!(key in node)) delete old[key]
+						if (!(key in node) && !NODE_DETAIL_KEYS.includes(key)) {
+							delete old[key]
+						}
 					}
 				}
 				this.updateNode(node)
@@ -439,6 +486,8 @@ const useBaseStore = defineStore('base', {
 				controller: new AbortController(),
 			}
 			currentLoad = load
+			// detail loaded before this load may have missed events
+			const knownDetail = [...this.nodeDetail.keys()]
 			Object.assign(this.nodesLoad, {
 				state: 'loading',
 				received: 0,
@@ -478,6 +527,7 @@ const useBaseStore = defineStore('base', {
 				for (const id of stale) {
 					this.removeNode({ id })
 				}
+				this.reloadNodesDetail(knownDetail)
 				this.nodesLoad.state = 'done'
 			} catch (error) {
 				clearTimeout(timer)
@@ -493,6 +543,8 @@ const useBaseStore = defineStore('base', {
 		},
 		removeNode(n) {
 			const index = this.nodesMap.get(n.id)
+			this.nodeDetail.delete(n.id)
+			detailRequests.delete(n.id)
 
 			if (index >= 0) {
 				this.nodes.splice(index, 1)
@@ -506,6 +558,177 @@ const useBaseStore = defineStore('base', {
 				)
 			}
 		},
+		/** True when the node detail is loaded and follows live events */
+		isDetailLive(nodeId) {
+			return this.nodeDetail.get(nodeId) === 'loaded'
+		},
+		/**
+		 * Sets how node detail is requested. The requester must call `apply`
+		 * with the reply before the socket delivers the next event, so no
+		 * event for the node is lost in between.
+		 */
+		setNodeDetailRequester(requester) {
+			requestNodesDetail = requester
+		},
+		/**
+		 * Loads the detail of the given nodes, unless loaded already, and
+		 * waits for it. Requests already running are shared. Never rejects:
+		 * `nodeDetail` tells how each node ended up.
+		 */
+		async ensureNodesDetail(ids) {
+			const missing = ids.filter(
+				(id) => !detailRequests.has(id) && !this.isDetailLive(id),
+			)
+			if (missing.length > 0) {
+				this.fetchNodesDetail(missing)
+			}
+			// a newer request can replace the one awaited
+			let pending
+			while (
+				(pending = ids
+					.map((id) => detailRequests.get(id)?.promise)
+					.filter(Boolean)).length > 0
+			) {
+				await Promise.all(pending)
+			}
+		},
+		/**
+		 * Requests the detail of the given nodes, replacing any running
+		 * request for them. Socket events for a node are dropped until its
+		 * detail arrives: the socket delivers the reply after the events
+		 * the server sent before it, and those are part of the reply.
+		 */
+		fetchNodesDetail(ids) {
+			const request = {}
+			for (const id of ids) {
+				detailRequests.set(id, request)
+				const state = this.nodeDetail.get(id)
+				this.nodeDetail.set(
+					id,
+					state === 'loaded' || state === 'refreshing'
+						? 'refreshing'
+						: 'loading',
+				)
+			}
+			const isCurrent = (id) => detailRequests.get(id) === request
+
+			request.promise = (async () => {
+				try {
+					if (!requestNodesDetail) {
+						throw new Error('Not connected')
+					}
+					await requestNodesDetail(ids, (details) => {
+						const applied = new Set()
+						for (const detail of details) {
+							if (
+								isCurrent(detail.id) &&
+								this.applyNodeDetail(detail)
+							) {
+								applied.add(detail.id)
+							}
+						}
+						const unknown = []
+						for (const id of ids) {
+							if (!isCurrent(id)) continue
+							this.nodeDetail.set(
+								id,
+								applied.has(id) ? 'loaded' : 'error',
+							)
+							if (!applied.has(id)) unknown.push(id)
+						}
+						if (unknown.length > 0) {
+							log.warn(
+								`No detail for nodes ${unknown.join(', ')}: unknown to the server or to the UI`,
+							)
+						}
+					})
+				} catch (error) {
+					log.error(
+						`Error while loading the detail of nodes ${ids.join(', ')}`,
+						error,
+					)
+					for (const id of ids) {
+						if (isCurrent(id)) this.nodeDetail.set(id, 'error')
+					}
+				} finally {
+					for (const id of ids) {
+						if (isCurrent(id)) detailRequests.delete(id)
+					}
+				}
+			})()
+		},
+		/** Puts the detail into its node, returns false if the node is unknown */
+		applyNodeDetail(detail) {
+			const node = this.getNode(detail.id)
+			if (!node) return false
+			for (const key of NODE_DETAIL_KEYS) {
+				if (!(key in detail)) delete node[key]
+			}
+			if (detail.values) {
+				detail.values = toValueList(detail.values)
+			}
+			Object.assign(node, detail)
+			return true
+		},
+		/** For nodes that exist only in the UI: no detail to load */
+		markNodeDetailLoaded(id) {
+			this.nodeDetail.set(id, 'loaded')
+		},
+		/** Drops a node's detail: it loads again when a view needs it */
+		forgetNodeDetail(id) {
+			const node = this.getNode(id)
+			if (node) {
+				for (const key of NODE_DETAIL_KEYS) {
+					delete node[key]
+				}
+			}
+			this.nodeDetail.delete(id)
+			detailRequests.delete(id)
+		},
+		/**
+		 * Reloads the detail a view shows or waits for, and drops the rest.
+		 * Used when the detail may be outdated.
+		 */
+		reloadNodesDetail(ids) {
+			const reload = []
+			for (const id of ids) {
+				if (!this.nodeDetail.has(id)) continue
+				if (detailUsers.get(id) > 0 || detailRequests.has(id)) {
+					reload.push(id)
+				} else {
+					this.forgetNodeDetail(id)
+				}
+			}
+			if (reload.length > 0) {
+				this.fetchNodesDetail(reload)
+			}
+		},
+		/**
+		 * Reloads the node detail a moment later, with the others that go
+		 * stale meanwhile: an interview sends a burst of whole-node updates.
+		 */
+		onNodeDetailStale(id) {
+			if (!this.nodeDetail.has(id)) return
+			staleDetail.add(id)
+			if (!staleDetailTimer) {
+				staleDetailTimer = setTimeout(() => {
+					staleDetailTimer = undefined
+					const ids = [...staleDetail]
+					staleDetail.clear()
+					this.reloadNodesDetail(ids)
+				}, DETAIL_REFRESH_MS)
+			}
+		},
+		/** A view starts showing the node detail: loads it if needed */
+		retainNodeDetail(id) {
+			detailUsers.set(id, (detailUsers.get(id) ?? 0) + 1)
+			void this.ensureNodesDetail([id])
+		},
+		releaseNodeDetail(id) {
+			const users = (detailUsers.get(id) ?? 0) - 1
+			if (users > 0) detailUsers.set(id, users)
+			else detailUsers.delete(id)
+		},
 		setNeighbors(neighbors) {
 			for (const nodeId in neighbors) {
 				const node = this.getNode(nodeId)
@@ -516,7 +739,7 @@ const useBaseStore = defineStore('base', {
 		},
 		addNodeEvent(data) {
 			const node = this.getNode(data.nodeId)
-			if (node) {
+			if (node && this.isDetailLive(data.nodeId)) {
 				node.eventsQueue.push(data.event)
 				while (
 					node.eventsQueue.length > this.zwave.maxNodeEventsQueueSize
@@ -614,7 +837,11 @@ const useBaseStore = defineStore('base', {
 					}
 				}
 
-				if (node.isControllerNode && data.bgRssi) {
+				if (
+					node.isControllerNode &&
+					data.bgRssi &&
+					this.isDetailLive(node.id)
+				) {
 					if (!node.bgRSSIPoints) {
 						node.bgRSSIPoints = []
 					}

@@ -111,7 +111,7 @@
 	</v-container>
 </template>
 <script>
-import { mapState } from 'pinia'
+import { mapActions, mapState } from 'pinia'
 import useBaseStore from '../stores/base.js'
 import InstancesMixin from '../mixins/InstancesMixin.js'
 import { defineAsyncComponent } from 'vue'
@@ -165,6 +165,7 @@ export default {
 		}
 	},
 	methods: {
+		...mapActions(useBaseStore, ['ensureNodesDetail']),
 		async importScenes() {
 			if (
 				await this.app.confirm(
@@ -268,8 +269,9 @@ export default {
 				}
 			}
 		},
-		editItem(item) {
-			this.editedIndex = this.scene_values.indexOf(item)
+		async editItem(item) {
+			const index = this.scene_values.indexOf(item)
+			this.editedIndex = index
 			const node = this.nodes.find((n) => n.id === item.nodeId) || {
 				id: item.nodeId,
 				name: '',
@@ -277,7 +279,14 @@ export default {
 				values: [],
 			}
 
-			let value = node.values.find((v) => v.id === item.id)
+			if (!node.values) {
+				// on failure the dialog says so; opening it again retries
+				await this.ensureNodesDetail([node.id])
+				// another item was picked meanwhile
+				if (this.editedIndex !== index) return
+			}
+
+			let value = node.values?.find((v) => v.id === item.id)
 
 			value = value ? Object.assign({}, value) : Object.assign({}, item)
 			value.newValue = item.value

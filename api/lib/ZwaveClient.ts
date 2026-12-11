@@ -160,7 +160,11 @@ import { ConfigManager } from '@zwave-js/config'
 import { createHash } from 'node:crypto'
 import { readFile, writeFile } from 'node:fs/promises'
 import backupManager, { NVM_BACKUP_PREFIX } from './BackupManager.ts'
-import { eventToChannel, socketEvents } from './SocketEvents.ts'
+import {
+	eventToChannel,
+	LEGACY_NODES_ROOM,
+	socketEvents,
+} from './SocketEvents.ts'
 import { isUint8Array } from 'node:util/types'
 import {
 	coerce as semverCoerce,
@@ -168,7 +172,13 @@ import {
 	lte as semverLte,
 } from 'semver'
 import { PkgFsBindings } from './PkgFsBindings.ts'
-import { regionSupportsAutoPowerlevel } from './shared.ts'
+import {
+	regionSupportsAutoPowerlevel,
+	toNodeDetail,
+	toNodeSummary,
+	type ZUIStaleNodeSummary,
+	type ZUINodeDetail,
+} from './shared.ts'
 import { deviceConfigPriorityDir } from './Constants.ts'
 import { createRequire } from 'node:module'
 
@@ -227,6 +237,7 @@ export const allowedApis = validateMethods([
 	'removeAllAssociations',
 	'removeNodeFromAllAssociations',
 	'getNodes',
+	'getNodesDetail',
 	'getInfo',
 	'refreshValues',
 	'refreshCCValues',
@@ -3343,10 +3354,34 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 		}
 	}
 
+	/**
+	 * Sends a node event with `summary` to the channel and `full` to the
+	 * sockets in `LEGACY_NODES_ROOM`
+	 */
+	private sendNodeToSocket(
+		evtName: socketEvents,
+		summary: unknown,
+		full: unknown,
+		...args: any[]
+	) {
+		if (this.socket) {
+			// break the sync loop to let the event loop continue #2676
+			process.nextTick(() => {
+				const channel = eventToChannel[evtName]
+				this.socket
+					.to(channel)
+					.except(LEGACY_NODES_ROOM)
+					.emit(evtName, summary, ...args)
+				this.socket.to(LEGACY_NODES_ROOM).emit(evtName, full, ...args)
+			})
+		}
+	}
+
 	private async announceNodesReload() {
 		this.sendToSocket(socketEvents.nodesReload, undefined)
 
-		// deprecated: clients that load state with INITED still get it pushed
+		// deprecated: clients that load state with INITED still get it pushed,
+		// subscribed or not, as before channels existed
 		const sockets = await this.socket.fetchSockets()
 		for (const socket of sockets) {
 			if (socket.data.legacyInit) {
@@ -3423,11 +3458,24 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 			changedProps.id = node.id
 		}
 
-		this.sendToSocket(
-			socketEvents.nodeUpdated,
-			changedProps ?? node,
-			isPartial,
-		)
+		if (isPartial) {
+			this.sendToSocket(socketEvents.nodeUpdated, changedProps, true)
+		} else {
+			this.sendStaleNodeSummary(node)
+		}
+	}
+
+	/**
+	 * Sends the node without its detail fields (see `NODE_DETAIL_KEYS`), and
+	 * whole to INITED sockets. `detailStale` tells clients to reload the
+	 * detail they have of it.
+	 */
+	private sendStaleNodeSummary(node: ZUINode) {
+		const summary: ZUIStaleNodeSummary = {
+			...toNodeSummary(node),
+			detailStale: true,
+		}
+		this.sendNodeToSocket(socketEvents.nodeUpdated, summary, node, false)
 	}
 
 	// ------------NODES MANAGEMENT-----------------------------------
@@ -4214,7 +4262,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 
 			// Emit node update (not nodeAdded, which expects {node, result}
 			// and shows a confirmation dialog)
-			this.sendToSocket(socketEvents.nodeUpdated, virtualNode)
+			this.sendStaleNodeSummary(virtualNode)
 
 			this._updateVirtualNodeValues(group)
 		} catch (error) {
@@ -4688,7 +4736,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 					)
 				}
 
-				this.sendToSocket(socketEvents.nodeUpdated, virtualNode)
+				this.sendStaleNodeSummary(virtualNode)
 			} catch (error) {
 				logger.error(
 					`Error updating broadcast node ${nodeId} values: ${error.message}`,
@@ -4720,7 +4768,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 			)
 
 			this._nodes.set(NODE_ID_BROADCAST, broadcastVirtualNode)
-			this.sendToSocket(socketEvents.nodeUpdated, broadcastVirtualNode)
+			this.sendStaleNodeSummary(broadcastVirtualNode)
 
 			this._refreshBroadcastLRNode()
 
@@ -4758,7 +4806,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 					'broadcastLR',
 				)
 				this._nodes.set(NODE_ID_BROADCAST_LR, lrNode)
-				this.sendToSocket(socketEvents.nodeUpdated, lrNode)
+				this.sendStaleNodeSummary(lrNode)
 			} catch (error) {
 				logger.warn(`LR broadcast node not available: ${error.message}`)
 			}
@@ -4995,6 +5043,19 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 			toReturn.push(node)
 		}
 		return toReturn
+	}
+
+	/**
+	 * Get the detail fields of the given nodes: `values`, `deviceConfig`,
+	 * `hassDevices`, `eventsQueue`, `bgRSSIPoints`, `groups`, `schedule`,
+	 * `userCodes` and `accessControl`. Unknown ids are skipped.
+	 */
+	getNodesDetail(nodeIds: number[]): ZUINodeDetail[] {
+		logger.debug(`Sending the detail of nodes ${nodeIds.join(', ')}`)
+		return nodeIds
+			.map((id) => this._nodes.get(id))
+			.filter(Boolean)
+			.map(toNodeDetail)
 	}
 
 	/**
@@ -6807,7 +6868,10 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	) {
 		let err: string, result: ReturnType<ZwaveClient[T]>
 
-		logger.log('info', 'Calling api %s with args: %o', apiName, args)
+		// asked for by every UI view: frequent, large, and holds lock user codes
+		const isNodeDetail = apiName === 'getNodesDetail'
+		const level = isNodeDetail ? 'debug' : 'info'
+		logger.log(level, 'Calling api %s with args: %o', apiName, args)
 
 		if (this.driverReady || this.driver?.mode === DriverMode.Bootloader) {
 			try {
@@ -6842,7 +6906,13 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 				result,
 			}
 		}
-		logger.log('info', `${toReturn.message} ${apiName} %o`, result)
+		logger.log(
+			level,
+			`${toReturn.message} ${apiName} %o`,
+			isNodeDetail
+				? `${(result as unknown[])?.length ?? 0} nodes`
+				: result,
+		)
 
 		toReturn.args = args
 
@@ -7459,7 +7529,11 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 		// the driver is ready so this node has been added on fly
 		if (this.driverReady) {
 			node = this._createNode(nodeId)
-			this.sendToSocket(socketEvents.nodeFound, { node })
+			this.sendNodeToSocket(
+				socketEvents.nodeFound,
+				{ node: toNodeSummary(node) },
+				{ node },
+			)
 			// track until `node added` clears it; cleaned up on inclusion failure
 			this._pendingInclusionNodeIds.add(nodeId)
 		} else {
@@ -7506,7 +7580,11 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 				}
 			}
 
-			this.sendToSocket(socketEvents.nodeAdded, { node, result })
+			this.sendNodeToSocket(
+				socketEvents.nodeAdded,
+				{ node: toNodeSummary(node), result },
+				{ node, result },
+			)
 
 			// Update broadcast nodes with new capabilities
 			this._refreshBroadcastLRNode()
@@ -8865,7 +8943,11 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 				name: node.name,
 				loc: node.loc,
 			})
-			this.sendToSocket(socketEvents.nodeRemoved, node)
+			this.sendNodeToSocket(
+				socketEvents.nodeRemoved,
+				toNodeSummary(node),
+				node,
+			)
 		}
 
 		if (!this.isReplacing && this.storeNodes[nodeid]) {
