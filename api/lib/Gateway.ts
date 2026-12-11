@@ -149,7 +149,8 @@ export const PayloadType = PAYLOAD_TYPE
 export type PayloadType = (typeof PAYLOAD_TYPE)[keyof typeof PAYLOAD_TYPE]
 
 export type GatewayValue = {
-	device: string
+	/** One device id, or several to share the same configuration */
+	device: string | string[]
 	value: ZUIValueId
 	topic?: string
 	device_class?: string
@@ -575,8 +576,8 @@ export default class Gateway {
 		let valueConf: GatewayValue
 
 		// check if this value is in configuration values array
-		const values = this.config.values.filter(
-			(v: GatewayValue) => v.device === node.deviceId,
+		const values = this.config.values.filter((v: GatewayValue) =>
+			this._valueConfMatches(v, node),
 		)
 		if (values && values.length > 0) {
 			const vID = this._getIdWithoutNode(valueId)
@@ -2170,13 +2171,20 @@ export default class Gateway {
 		this._mqtt.publish(topic, data, { retain: false })
 	}
 
+	private _valueConfMatches(valueConf: GatewayValue, node: ZUINode): boolean {
+		return Array.isArray(valueConf.device)
+			? valueConf.device.includes(node.deviceId)
+			: valueConf.device === node.deviceId
+	}
+
 	private _onNodeInited(node: ZUINode): void {
 		// Virtual nodes (broadcast/multicast) don't need polling or HA discovery
 		if (node.virtual) return
 
 		// enable poll if required
 		const values = this.config.values?.filter(
-			(v: GatewayValue) => v.enablePoll && v.device === node.deviceId,
+			(v: GatewayValue) =>
+				v.enablePoll && this._valueConfMatches(v, node),
 		)
 		for (let i = 0; i < values.length; i++) {
 			// don't edit the original object, copy it

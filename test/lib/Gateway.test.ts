@@ -1,7 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { CommandClasses } from '@zwave-js/core'
 import nunjucks from 'nunjucks'
-import Gateway, { closeWatchers } from '../../api/lib/Gateway.ts'
+import Gateway, {
+	closeWatchers,
+	type GatewayValue,
+} from '../../api/lib/Gateway.ts'
 import type { ZUINode, ZUIValueId } from '../../api/lib/ZwaveClient.ts'
 import { module } from '../../api/lib/logger.ts'
 
@@ -323,6 +326,68 @@ describe('#Gateway', () => {
 				'topic/1-38-0-currentValue',
 				{ retain: true },
 			)
+		})
+	})
+
+	describe('device values entries with several devices', () => {
+		const node = {
+			id: 5,
+			name: 'kitchen',
+			deviceId: '99-1-2',
+			values: {},
+		} as unknown as ZUINode
+		const valueId = {
+			id: '5-37-0-currentValue',
+			nodeId: 5,
+			commandClass: 37,
+			endpoint: 0,
+			property: 'currentValue',
+			propertyName: 'currentValue',
+		} as unknown as ZUIValueId
+		const entry = (device: GatewayValue['device']): GatewayValue => ({
+			device,
+			value: { id: '37-0-currentValue' } as ZUIValueId,
+			topic: 'light',
+			enablePoll: true,
+			pollInterval: 60,
+		})
+		const setup = (device: GatewayValue['device']) => {
+			const zwave = { setPollInterval: vi.fn() }
+			const gateway = new Gateway(
+				{ type: 1, values: [entry(device)] },
+				zwave as any,
+				null as any,
+			)
+			closeWatchers()
+			return { gateway, zwave }
+		}
+
+		const entryTopic = 'kitchen/light'
+		const defaultTopic = 'kitchen/switch_binary/endpoint_0/currentValue'
+
+		it.each([
+			['a single id', '99-1-2', true],
+			['an id in a list', ['1-2-3', '99-1-2'], true],
+			['another single id', '199-1-23', false],
+			['other ids', ['1-2-3', '4-5-6'], false],
+			['an empty list', [], false],
+		])('with %s', (_label, device, matches) => {
+			const { gateway, zwave } = setup(device)
+			expect(gateway.valueTopic(node, valueId)).toBe(
+				matches ? entryTopic : defaultTopic,
+			)
+			gateway['_onNodeInited'](node)
+			if (matches) {
+				expect(zwave.setPollInterval).toHaveBeenCalledExactlyOnceWith(
+					expect.objectContaining({
+						id: '5-37-0-currentValue',
+						nodeId: 5,
+					}),
+					60,
+				)
+			} else {
+				expect(zwave.setPollInterval).not.toHaveBeenCalled()
+			}
 		})
 	})
 

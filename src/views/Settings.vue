@@ -224,7 +224,7 @@
 										</v-btn>
 									</template>
 									<template #[`item.device`]="{ item }">
-										{{ deviceName(item.device) }}
+										{{ deviceNames(item.device) }}
 									</template>
 									<template #[`item.value`]="{ item }">
 										{{
@@ -2267,7 +2267,15 @@ import { defineAsyncComponent } from 'vue'
 import { mapActions, mapState } from 'pinia'
 import ConfigApis from '@/apis/ConfigApis'
 import { parse } from 'native-url'
-import { wait, copy, isUndef, deepEqual } from '../lib/utils'
+import {
+	wait,
+	copy,
+	isUndef,
+	deepEqual,
+	deviceNameList,
+	hasOverlappingEntry,
+	requiredRule,
+} from '../lib/utils'
 import {
 	settingsRfRegions,
 	znifferRegions,
@@ -2544,7 +2552,7 @@ export default {
 				{ title: 'Silly', value: 'silly' },
 			],
 			headers: [
-				{ title: 'Device', key: 'device' },
+				{ title: 'Devices', key: 'device' },
 				{ title: 'Value', key: 'value', sortable: false },
 				{ title: 'Topic', key: 'topic' },
 				{ title: 'Post Operation', key: 'postOperation' },
@@ -2590,14 +2598,7 @@ export default {
 				},
 			],
 			rules: {
-				required: (value) => {
-					let valid = false
-
-					if (value instanceof Array) valid = value.length > 0
-					else valid = !!value || value === 0
-
-					return valid || 'This field is required.'
-				},
+				required: requiredRule,
 				positive: (value) => {
 					return value > 0 || 'Value must be positive.'
 				},
@@ -2924,11 +2925,22 @@ export default {
 				this.editedIndex = -1
 			}, 300)
 		},
-		deviceName(deviceID) {
-			const device = this.devices.find((d) => d.value === deviceID)
-			return device ? device.name : deviceID
+		deviceNames(device) {
+			return deviceNameList(this.devices, device).join(', ')
 		},
 		saveValue() {
+			if (
+				hasOverlappingEntry(
+					this.newGateway.values,
+					this.editedValue,
+					this.editedIndex,
+				)
+			) {
+				this.showSnackbar(
+					'Another entry already configures this value for one of these devices, only one of them will take effect',
+					'warning',
+				)
+			}
 			if (this.editedIndex > -1) {
 				this.newGateway.values.splice(
 					this.editedIndex,

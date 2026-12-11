@@ -9,7 +9,7 @@ Z-Wave JS UI allows you to configure scheduled polling on a per-value basis, whi
 
 In order to enable polling of specific values you need to go to the Settings page, expand the General section and add a new value to the Device values configuration table.
 
-Press `NEW VALUE` to add a new value or on the `Pen Icon` in the actions column of the table to open the dialog to edit a pre-existing value. Select the device, the valueId, enable the `Enable Poll` flag and set a `Poll interval` in seconds:
+Press `NEW VALUE` to add a new value or on the `Pen Icon` in the actions column of the table to open the dialog to edit a pre-existing value. Select one or more devices, the valueId, enable the `Enable Poll` flag and set a `Poll interval` in seconds. When you select more than one device, only the valueIds that all of them have are listed:
 
 ![Edit value](../_images/edit_gateway_value.png)
 

@@ -83,7 +83,7 @@
 import InstancesMixin from '../../mixins/InstancesMixin.js'
 import { getEnumMemberName } from '@zwave-js/shared'
 import { ScheduleEntryLockWeekday } from '@zwave-js/cc'
-import { padNumber, copy } from '../../lib/utils.js'
+import { padNumber, copy, requiredRule } from '../../lib/utils.js'
 
 const months = [
 	{
@@ -154,14 +154,7 @@ export default {
 				.filter((w) => typeof w.value === 'number'),
 			loading: false,
 			rules: {
-				required: (value) => {
-					let valid = false
-
-					if (value instanceof Array) valid = value.length > 0
-					else valid = !!value || value === 0
-
-					return valid || 'This field is required.'
-				},
+				required: requiredRule,
 				positive: (value) => {
 					return value > 0 || 'Value must be positive.'
 				},

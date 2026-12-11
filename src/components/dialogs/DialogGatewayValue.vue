@@ -11,8 +11,12 @@
 						<v-row>
 							<v-col cols="12">
 								<v-select
-									v-model="editedValue.device"
-									label="Device"
+									:model-value="selectedDevices"
+									@update:model-value="onDevicesChange"
+									label="Devices"
+									multiple
+									chips
+									closable-chips
 									required
 									:rules="[required]"
 									item-title="name"
@@ -264,6 +268,7 @@ import 'prismjs/themes/prism-tomorrow.css' // import syntax highlighting styles
 import { mapState } from 'pinia'
 import useBaseStore from '../../stores/base.js'
 import { defineAsyncComponent } from 'vue'
+import { deviceIdList, requiredRule, sharedDeviceValues } from '@/lib/utils'
 
 export default {
 	components: {
@@ -296,11 +301,11 @@ export default {
 				this.$emit('update:modelValue', val)
 			},
 		},
+		selectedDevices() {
+			return deviceIdList(this.editedValue.device)
+		},
 		deviceValues() {
-			const device = this.devices.find(
-				(d) => d.value == this.editedValue.device,
-			)
-			return device ? device.values : []
+			return sharedDeviceValues(this.devices, this.editedValue.device)
 		},
 		deviceClasses() {
 			const v = this.editedValue.value
@@ -423,10 +428,28 @@ export default {
 			],
 			isNew: null,
 			valid: true,
-			required: (v) => !!v || 'This field is required',
+			required: requiredRule,
 		}
 	},
 	methods: {
+		onDevicesChange(selectedIds) {
+			// one device is stored as a string, as before multi-device support
+			this.editedValue.device =
+				selectedIds.length === 1 ? selectedIds[0] : selectedIds
+			const value = this.editedValue.value
+			const anySelectedKnown = selectedIds.some((id) =>
+				this.devices.some((d) => d.value === id),
+			)
+			const shared = sharedDeviceValues(this.devices, selectedIds)
+			// drop the value when a selected device lacks it; keep it when none can be checked
+			if (
+				value &&
+				anySelectedKnown &&
+				!shared.some((v) => v.id === value.id)
+			) {
+				this.editedValue.value = undefined
+			}
+		},
 		highlighter(code) {
 			return highlight(code, languages.js) // returns html
 		},

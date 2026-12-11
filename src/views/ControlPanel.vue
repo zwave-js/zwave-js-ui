@@ -345,16 +345,6 @@ export default {
 					desc: 'Instruct controller to run learning mode (can join pre-existing network)',
 				},
 			],
-			rules: {
-				required: (value) => {
-					let valid = false
-
-					if (value instanceof Array) valid = value.length > 0
-					else valid = !isNaN(value) || !!value // isNaN is for 0 as valid value
-
-					return valid || 'This field is required.'
-				},
-			},
 			/** Actions to show when there is one or more selected nodes in table */
 			selectedActions: [
 				{

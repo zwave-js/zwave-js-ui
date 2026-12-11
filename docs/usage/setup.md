@@ -33,12 +33,15 @@ The Device values configuration table can be found under [General](#general) sec
 ![Gateway values](../_images/gateway_values_table.png)
 
 > [!NOTE]
+> Avoid two entries for the same valueId and device: they conflict. The topic and the other options come from the first entry in the table, while polling comes from the last entry that enables it. The UI warns you when you save an overlapping entry.
+
+> [!NOTE]
 > In order to appear in the dropdown list a device must have completed its interview so if you don't find it there please wait for the interview to complete.
 > If the device is battery-powered, try to manually wake up it
 
 Properties of a **valueId configuration**:
 
-- **Device**: The device type. Once the scan is complete, the gateway creates an array with all devices types found in the network. A device has a `device_id` that is unique, it is composed by this node properties: `<manufacturerid>-<productid>-<producttype>`.
+- **Devices**: One or more device types. Once the scan is complete, the gateway creates an array with all devices types found in the network. A device has a `device_id` that is unique, it is composed by this node properties: `<manufacturerid>-<productid>-<producttype>`. When you select more than one device type, the same configuration is applied to all of them and only the valueIds that all of them have can be picked.
 - **Value**: The valueId you want to configure
 - **Device Class**: If the value is a multilevel sensor, a binary sensor, or a meter you can set a custom `device_class` to use with Home Assistant discovery. Check [sensor](https://www.home-assistant.io/components/sensor/#device-class) and [binary sensor](https://www.home-assistant.io/components/binary_sensor/#device-class)
 - **Topic**: The topic to use for this value. It is the topic added after topic prefix, node name and location. If gateway type is different than `Manual` this will be ignored

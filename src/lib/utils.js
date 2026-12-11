@@ -440,3 +440,47 @@ export function getAssociationAddress(ass) {
 		endpoint: ass.endpoint === null ? undefined : ass.endpoint,
 	}
 }
+
+// form rule: a non-empty array, a truthy value or 0
+export function requiredRule(value) {
+	const valid = Array.isArray(value)
+		? value.length > 0
+		: !!value || value === 0
+	return valid || 'This field is required.'
+}
+
+// a device values entry stores one device id as a string, several as an array
+export function deviceIdList(device) {
+	return [].concat(device ?? [])
+}
+
+/** Values (matched by id) shared by all the selected devices that are known */
+export function sharedDeviceValues(devices, selectedIds) {
+	const selected = deviceIdList(selectedIds)
+		.map((id) => devices.find((d) => d.value === id))
+		.filter(Boolean)
+	if (selected.length === 0) return []
+
+	const [first, ...others] = selected
+	return first.values.filter((v) =>
+		others.every((d) => d.values.some((o) => o.id === v.id)),
+	)
+}
+
+/** Names of the given device ids, an unknown id is shown as is */
+export function deviceNameList(devices, device) {
+	return deviceIdList(device).map(
+		(id) => devices.find((d) => d.value === id)?.name ?? id,
+	)
+}
+
+// true when another entry sets the same value for one of the entry devices
+export function hasOverlappingEntry(values, entry, editedIndex) {
+	const ids = deviceIdList(entry.device)
+	return values.some(
+		(v, i) =>
+			i !== editedIndex &&
+			v.value?.id === entry.value?.id &&
+			deviceIdList(v.device).some((id) => ids.includes(id)),
+	)
+}
