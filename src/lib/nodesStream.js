@@ -79,16 +79,28 @@ export async function fetchNodesList({ signal, onLine }) {
 		}
 
 		let ended = false
-		await readNdjson(response, (line) => {
-			touch()
-			if (line.type === 'end') ended = true
-			else onLine(line)
-		})
+		try {
+			await readNdjson(response, (line) => {
+				touch()
+				if (line.type === 'end') ended = true
+				else onLine(line)
+			})
+		} catch (error) {
+			// a proxy can cut the list in the middle of a line
+			if (error instanceof SyntaxError) {
+				throw new Error('Node list was cut short or is malformed', {
+					cause: error,
+				})
+			}
+			throw error
+		}
 		if (!ended) {
 			throw new Error('Node list ended before it was complete')
 		}
 	} finally {
 		clearTimeout(idleTimer)
 		signal?.removeEventListener('abort', abort)
+		// stops the download when reading failed, so a retry does not overlap it
+		controller.abort()
 	}
 }

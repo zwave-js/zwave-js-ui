@@ -278,7 +278,7 @@ describe('base store: streamed node list', () => {
 		stream.send({ type: 'node', node: node(1) })
 		stream.sendRaw('{"type":"node",\n')
 
-		await expect(done).rejects.toThrow(SyntaxError)
+		await expect(done).rejects.toThrow('cut short or is malformed')
 		expect(store.nodes.map((n) => n.id)).toEqual([1])
 		expect(store.nodesLoad.state).toBe('error')
 	})

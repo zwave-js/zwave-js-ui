@@ -91,6 +91,17 @@ jobs:
                   docker exec broker mosquitto_pub -h localhost -p 1883 -t "zwave/nodeID_2/106/0/targetValue/3/set" -m "1"
                   docker exec broker mosquitto_sub -h localhost -p 1883 -t "zwave/nodeID_2/106/0/currentValue/3" -C 1
 
+            - name: Load the node list
+              timeout-minutes: 1
+              run: |
+                  curl -sf http://127.0.0.1:8091/api/nodes > nodes.ndjson
+                  head -c 500 nodes.ndjson; echo
+                  # meta first, one line per node, then end
+                  jq -se '.[0].type == "meta" and .[0].total > 0
+                    and (.[0] | has("cntStatus"))
+                    and ([.[] | select(.type == "node")] | length) == .[0].total
+                    and .[-1].type == "end"' nodes.ndjson
+
             - name: Output backend logs
               if: always()
               run: |

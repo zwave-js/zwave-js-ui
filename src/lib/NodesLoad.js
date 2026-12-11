@@ -10,7 +10,7 @@ export default class NodesLoad {
 		/** ids whose line was applied in this load */
 		this.streamed = new Set()
 		/** ids received as a full node over the socket during this load */
-		this.live = new Set()
+		this.receivedFull = new Set()
 		/** id -> [{ action, args }] waiting for the node's line */
 		this.pending = new Map()
 	}
@@ -29,8 +29,9 @@ export default class NodesLoad {
 		list.push({ action, args })
 	}
 
-	markLive(nodeId) {
-		this.live.add(nodeId)
+	/** A full node came over the socket: it exists even if never streamed */
+	markReceivedFull(nodeId) {
+		this.receivedFull.add(nodeId)
 	}
 
 	/** Marks the node as streamed and returns the events to replay on it */
@@ -44,7 +45,7 @@ export default class NodesLoad {
 	/** Ids present before the load that the server no longer has */
 	staleIds(currentIds) {
 		return currentIds.filter(
-			(id) => !this.streamed.has(id) && !this.live.has(id),
+			(id) => !this.streamed.has(id) && !this.receivedFull.has(id),
 		)
 	}
 }

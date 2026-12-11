@@ -16,7 +16,7 @@ describe('NodesLoad', () => {
 	it('reports as stale only nodes neither streamed nor received live', () => {
 		const load = new NodesLoad()
 		load.takeReplays(1)
-		load.markLive(5)
+		load.markReceivedFull(5)
 		expect(load.staleIds([1, 2, 5])).toEqual([2])
 	})
 })

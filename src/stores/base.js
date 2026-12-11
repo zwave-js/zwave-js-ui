@@ -413,7 +413,7 @@ const useBaseStore = defineStore('base', {
 				const [, isPartial] = args
 				const isFullNode = action === 'updateNode' && !isPartial
 				if (isFullNode) {
-					session.markLive(nodeId)
+					session.markReceivedFull(nodeId)
 				} else if (this.nodesMap.get(nodeId) === undefined) {
 					// nothing to update yet, the replay will do it
 					return
