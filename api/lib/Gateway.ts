@@ -189,7 +189,7 @@ export type GatewayConfig = {
 	hassDiscovery?: boolean
 	discoveryPrefix?: string
 	useLocationAsSuggestedArea?: boolean
-	discoveryUseNodeId?: boolean
+	useNodeIdInDiscoveryTopic?: boolean
 	ccConfigEnabledByDefault?: boolean
 	logEnabled?: boolean
 	logLevel?: LogLevel
@@ -668,6 +668,10 @@ export default class Gateway {
 	rediscoverNode(nodeID: number): void {
 		const node = this._zwave.nodes.get(nodeID)
 		if (node && !node.virtual) {
+			const oldTopics = Object.values(node.hassDevices || {}).map(
+				(d) => d.discoveryTopic,
+			)
+
 			// delete all discovered values
 			this._onNodeRemoved(node)
 			node.hassDevices = {}
@@ -680,6 +684,24 @@ export default class Gateway {
 			// iterate prioritized first, then the remaining
 			for (const id of this._getPriorityCCFirst(node.values)) {
 				this.discoverValue(node, id)
+			}
+
+			// a rename or a topic setting change moves the topic, so HA would keep the old retained config
+			if (this.mqttEnabled && this.config.hassDiscovery) {
+				const newTopics = new Set(
+					Object.values(node.hassDevices).map(
+						(d) => d.discoveryTopic,
+					),
+				)
+				for (const topic of new Set(oldTopics)) {
+					if (topic && !newTopics.has(topic)) {
+						this._mqtt.publishEmpty(
+							topic,
+							{ qos: 0, retain: true },
+							this.config.discoveryPrefix,
+						)
+					}
+				}
 			}
 
 			this._zwave.emitNodeUpdate(node, {
@@ -2606,12 +2628,12 @@ export default class Gateway {
 
 	/**
 	 * Get the Hass discovery topic for the specific node and hassDevice.
-	 * The node part is `nodeID_<id>` when `discoveryUseNodeId` is set,
+	 * The node part is `nodeID_<id>` when `useNodeIdInDiscoveryTopic` is set,
 	 * otherwise the node's `<location>-<name>`
 	 */
 	private _getDiscoveryTopic(hassDevice: HassDevice, node: ZUINode): string {
 		// node names can hold chars HA rejects in discovery topics, node ids can't
-		const topicNode = this.config.discoveryUseNodeId
+		const topicNode = this.config.useNodeIdInDiscoveryTopic
 			? NODE_PREFIX + node.id
 			: utils.sanitizeTopic(
 					this._getNodeName(node, this.config.ignoreLoc),

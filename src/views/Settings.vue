@@ -2143,7 +2143,7 @@
 											label="Use node ID in discovery topics"
 											hint="Discovery topics use the node ID instead of location and name. After changing it, rediscover nodes and store stored devices again"
 											v-model="
-												newGateway.discoveryUseNodeId
+												newGateway.useNodeIdInDiscoveryTopic
 											"
 											persistent-hint
 										></v-switch>

@@ -163,8 +163,8 @@ describe('#Gateway', () => {
 			)
 		})
 
-		it('uses the node id when discoveryUseNodeId is enabled', () => {
-			expect(topic({ discoveryUseNodeId: true })).to.equal(
+		it('uses the node id when useNodeIdInDiscoveryTopic is enabled', () => {
+			expect(topic({ useNodeIdInDiscoveryTopic: true })).to.equal(
 				'switch/nodeID_5/switch/config',
 			)
 		})
@@ -245,7 +245,8 @@ describe('#Gateway', () => {
 
 		it('uses the node id in the discovery topic when enabled', () => {
 			expect(
-				discoverDevice({ discoveryUseNodeId: true }).discoveryTopic,
+				discoverDevice({ useNodeIdInDiscoveryTopic: true })
+					.discoveryTopic,
 			).to.match(/^number\/nodeID_1\//)
 		})
 
@@ -327,6 +328,63 @@ describe('#Gateway', () => {
 				{ qos: 0, retain: true },
 				'homeassistant',
 			)
+		})
+	})
+
+	describe('#rediscoverNode()', () => {
+		const rediscover = (oldTopics: string[], newTopic: string) => {
+			const mqtt = {
+				disabled: false,
+				publish: vi.fn(),
+				publishEmpty: vi.fn(),
+			}
+			const node = {
+				id: 5,
+				deviceId: 'none',
+				values: { a: {} },
+				hassDevices: Object.fromEntries(
+					oldTopics.map((t, i) => [i, { discoveryTopic: t }]),
+				),
+			}
+			const gateway = new Gateway(
+				{
+					type: 1,
+					hassDiscovery: true,
+					discoveryPrefix: 'homeassistant',
+				},
+				{
+					nodes: new Map([[5, node]]),
+					emitNodeUpdate: vi.fn(),
+				} as any,
+				mqtt as any,
+			)
+			closeWatchers()
+			vi.spyOn(gateway, 'discoverValue').mockImplementation((n: any) => {
+				n.hassDevices.x = { discoveryTopic: newTopic }
+			})
+			gateway.rediscoverNode(5)
+			return mqtt.publishEmpty
+		}
+
+		it('clears the old retained config when the topic moved', () => {
+			const publishEmpty = rediscover(
+				['switch/Cuisine-Fenêtre/switch/config'],
+				'switch/nodeID_5/switch/config',
+			)
+			expect(publishEmpty).toHaveBeenCalledTimes(1)
+			expect(publishEmpty).toHaveBeenCalledWith(
+				'switch/Cuisine-Fenêtre/switch/config',
+				{ qos: 0, retain: true },
+				'homeassistant',
+			)
+		})
+
+		it('keeps the config when the topic did not move', () => {
+			const publishEmpty = rediscover(
+				['switch/nodeID_5/switch/config'],
+				'switch/nodeID_5/switch/config',
+			)
+			expect(publishEmpty).not.toHaveBeenCalled()
 		})
 	})
 
