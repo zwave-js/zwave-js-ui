@@ -1,5 +1,7 @@
 export const socketEvents = {
-	init: 'INIT', // automatically sent when a new client connects to the socket
+	/** @deprecated only sent to clients that still request state with `INITED`; load nodes from `GET /api/nodes` */
+	init: 'INIT',
+	nodesReload: 'NODES_RELOAD', // node list changed as a whole (e.g. driver restart): load it again
 	controller: 'CONTROLLER_CMD', // controller status updates
 	connected: 'CONNECTED', // socket status
 	nodeFound: 'NODE_FOUND',
@@ -28,7 +30,8 @@ export type socketEvents = (typeof socketEvents)[keyof typeof socketEvents]
 
 // events from client ---> server
 export const inboundEvents = {
-	init: 'INITED', // get all nodes
+	/** @deprecated load nodes from `GET /api/nodes` instead */
+	init: 'INITED',
 	zwave: 'ZWAVE_API', // call a zwave api
 	hass: 'HASS_API', // call an hass api
 	mqtt: 'MQTT_API', // call an mqtt api
@@ -53,6 +56,7 @@ export const channelMap: Record<string, socketEvents[]> = {
 		socketEvents.nodeAdded,
 		socketEvents.nodeRemoved,
 		socketEvents.nodeUpdated,
+		socketEvents.nodesReload,
 		socketEvents.nodeEvent,
 		socketEvents.grantSecurityClasses,
 		socketEvents.validateDSK,

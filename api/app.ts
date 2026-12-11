@@ -79,6 +79,11 @@ import ZnifferManager from './lib/ZnifferManager.ts'
 import { getAllNamedScaleGroups, getAllSensors } from '@zwave-js/core'
 import debugManager from './lib/DebugManager.ts'
 import {
+	compressionFilter,
+	sortNodesForLoad,
+	streamNodes,
+} from './lib/NodesStream.ts'
+import {
 	getImportedNodeLocation,
 	normalizeImportedNodesConfig,
 } from './lib/importConfig.ts'
@@ -582,6 +587,7 @@ app.use(
 	compression({
 		threshold: 1024, // Only compress responses larger than 1KB
 		level: 6, // Balanced compression level (0-9, higher = more compression but slower)
+		filter: compressionFilter,
 	}),
 )
 app.use(express.json({ limit: '5mb' }) as RequestHandler)
@@ -668,27 +674,34 @@ const noop = () => {}
 /**
  * Binds socketManager to `server`
  */
+/** Client state without the nodes */
+function getStateMeta() {
+	const state: Record<string, unknown> = gw?.zwave
+		? gw.zwave.getStateMeta()
+		: {}
+
+	if (zniffer) {
+		state.zniffer = zniffer.status()
+	}
+
+	state.debugCaptureActive = debugManager.isSessionActive()
+
+	return state
+}
+
 function setupSocket(server: HttpServer) {
 	socketManager.bindServer(server)
 
 	socketManager.io.on('connection', (socket) => {
 		// Server: https://socket.io/docs/v4/server-application-structure/#all-event-handlers-are-registered-in-the-indexjs-file
 		// Client: https://socket.io/docs/v4/client-api/#socketemiteventname-args
+		// deprecated: the UI loads nodes from GET /api/nodes
 		socket.on(inboundEvents.init, (data, cb = noop) => {
-			let state = {} as any
-
-			if (gw.zwave) {
-				state = gw.zwave.getState()
-			}
-
-			if (zniffer) {
-				state.zniffer = zniffer.status()
-			}
-
-			// Add debug session status
-			state.debugCaptureActive = debugManager.isSessionActive()
-
-			cb(state)
+			socket.data.legacyInit = true
+			cb({
+				...(gw.zwave ? { nodes: gw.zwave.getNodes() } : {}),
+				...getStateMeta(),
+			})
 		})
 
 		socket.on(
@@ -1600,6 +1613,23 @@ app.post(
 		}
 	},
 )
+
+// node list as NDJSON, streamed so the UI can render it while it loads
+app.get('/api/nodes', apisLimiter, isAuthenticated, async function (req, res) {
+	const nodes = gw?.zwave?.nodes
+	const ids = sortNodesForLoad([...(nodes?.values() ?? [])]).map((n) => n.id)
+
+	try {
+		await streamNodes(res, getStateMeta(), ids, (id) => nodes.get(id))
+	} catch (error) {
+		logger.error('Error while streaming nodes', error)
+		if (res.headersSent) {
+			res.destroy(error)
+		} else {
+			res.json({ success: false, message: error.message })
+		}
+	}
+})
 
 // get config
 app.get('/api/exportConfig', apisLimiter, isAuthenticated, function (req, res) {
