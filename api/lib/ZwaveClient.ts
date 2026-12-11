@@ -183,6 +183,9 @@ const NEIGHBORS_LOCK_REFRESH = 60 * 1000
 /** Maximum length of a multicast group name (avoids bloating MQTT topics). */
 const GROUP_NAME_MAX_LENGTH = 64
 
+/** Number of recently run driver function snippets kept in memory. */
+export const MAX_CACHED_SNIPPETS = 50
+
 /**
  * Lower bound for auto-assigned multicast-group virtual-node IDs. Chosen above
  * the LR address space so they never collide with physical or broadcast nodes.
@@ -935,6 +938,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	private restartTimeout: NodeJS.Timeout
 
 	private driverFunctionCache: utils.Snippet[] = []
+	private nextSnippetId = 0
 
 	private _extraLogTransports: Array<{ transport: any; level?: string }> = []
 
@@ -2939,9 +2943,20 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 			throw new DriverNotReadyError()
 		}
 
-		if (!this.driverFunctionCache.find((c) => c.content === code)) {
-			const name = `CACHED_${this.driverFunctionCache.length}`
+		const index = this.driverFunctionCache.findIndex(
+			(c) => c.content === code,
+		)
+		if (index !== -1) {
+			// move it to the newest position so it is evicted last
+			const [cached] = this.driverFunctionCache.splice(index, 1)
+			this.driverFunctionCache.push(cached)
+		} else {
+			// a running counter keeps names unique after evictions
+			const name = `CACHED_${this.nextSnippetId++}`
 			this.driverFunctionCache.push({ name, content: code })
+			if (this.driverFunctionCache.length > MAX_CACHED_SNIPPETS) {
+				this.driverFunctionCache.shift()
+			}
 		}
 
 		const AsyncFunction = Object.getPrototypeOf(
