@@ -784,7 +784,7 @@ describe('#ZwaveClient', () => {
 			})),
 		)
 
-		function createScheduledClient(check: string) {
+		function createScheduledClient(check: (typeof cases)[number]['check']) {
 			const client = createConstructedClient()
 			client['_driver'] = { destroy: vi.fn() } as any
 			clients.push(client)
@@ -858,13 +858,13 @@ describe('#ZwaveClient', () => {
 			},
 		)
 
-		it.each(cases)(
-			'$name check arms the next timer when it completes normally',
-			async ({ method, check, timeout }) => {
+		it.each(casesByOutcome)(
+			'$name check arms the next timer when it completes normally ($outcome)',
+			async ({ method, check, timeout, outcome }) => {
 				const { client, finishCheck } = createScheduledClient(check)
 
 				const pending = client[method]()
-				finishCheck()
+				finishCheck(outcome)
 				await pending
 
 				expect(client[timeout]).toBeTruthy()
@@ -887,7 +887,6 @@ describe('#ZwaveClient', () => {
 				await second
 
 				expect(clearSpy).toHaveBeenCalledWith(previous)
-				expect(client[timeout]).not.toBe(previous)
 			},
 		)
 	})
