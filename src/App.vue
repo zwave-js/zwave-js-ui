@@ -414,6 +414,9 @@ let socketQueue = []
 
 const log = logger.get('App')
 
+/** Channels whose events change nodes, joined before the node list loads */
+const NODE_STATE_CHANNELS = ['controller', 'nodes', 'values', 'statistics']
+
 export default {
 	components: {
 		PasswordDialog,
@@ -847,18 +850,13 @@ export default {
 		},
 		...mapActions(useBaseStore, [
 			'init',
-			'initNodes',
+			'loadNodes',
+			'cancelNodesLoad',
+			'applyNodeEvent',
 			'setAppInfo',
 			'setZnifferState',
 			'onUserLogged',
-			'updateValue',
-			'setValue',
-			'removeValue',
 			'setControllerStatus',
-			'setStatistics',
-			'addNodeEvent',
-			'updateNode',
-			'removeNode',
 			'setZnifferState',
 		]),
 		copyVersion() {
@@ -1323,23 +1321,54 @@ export default {
 				log.error(error)
 			}
 		},
-		onInit(data) {
-			this.setAppInfo(data.info)
+		onStateMeta(data) {
+			if (data.info) this.setAppInfo(data.info)
 			this.setZnifferState(data.zniffer)
 			this.setControllerStatus({
 				error: data.error,
 				status: data.cntStatus,
 				inclusionState: data.inclusionState,
 			})
-			// convert node values in array
-			this.initNodes(data.nodes)
-
-			// Handle debug capture state persistence — only update when
-			// explicitly provided (server-pushed inits from ZwaveClient
-			// don't include this field, so avoid resetting it to undefined)
-			if (data.debugCaptureActive !== undefined) {
-				this.debugCaptureActive = data.debugCaptureActive
+			this.debugCaptureActive = data.debugCaptureActive
+		},
+		async reloadNodes(attempt = 0) {
+			clearTimeout(this.nodesRetryTimer)
+			try {
+				// events sent while the list streams must reach this socket
+				await this.socket
+					.timeout(10000)
+					.emitWithAck(socketActions.subscribe, {
+						channels: NODE_STATE_CHANNELS,
+					})
+			} catch (error) {
+				log.warn('Node channels subscription not confirmed', error)
 			}
+
+			try {
+				await this.loadNodes({ onMeta: this.onStateMeta.bind(this) })
+			} catch (error) {
+				if (error.code === 3) {
+					this.logout()
+					return
+				}
+				log.error('Error while loading nodes', error)
+				if (attempt === 0) {
+					this.showSnackbar(
+						'Error while loading nodes, retrying...',
+						'error',
+					)
+				}
+				// on reconnect the connect handler loads them again
+				if (!this.socket?.connected) return
+				this.nodesRetryTimer = setTimeout(
+					() => this.reloadNodes(attempt + 1),
+					Math.min(30000, 1000 * 2 ** attempt),
+				)
+			}
+		},
+		stopNodesLoad() {
+			clearTimeout(this.nodesRetryTimer)
+			this.cancelNodesLoad()
 		},
 		async startSocket() {
 			if (
@@ -1397,11 +1426,7 @@ export default {
 				this.updateStatus('Connected', 'success')
 				log.info('Socket connected')
 
-				this.socket.emit(
-					socketActions.init,
-					true,
-					this.onInit.bind(this),
-				)
+				this.reloadNodes()
 
 				if (socketQueue.length > 0) {
 					socketQueue.forEach((item) => {
@@ -1461,7 +1486,7 @@ export default {
 				})
 			}
 
-			this.socket.on(socketEvents.init, this.onInit.bind(this))
+			this.socket.on(socketEvents.nodesReload, () => this.reloadNodes())
 
 			this.socket.on(socketEvents.info, this.setAppInfo.bind(this))
 
@@ -1471,30 +1496,44 @@ export default {
 				this.setControllerStatus.bind(this),
 			)
 
-			this.socket.on(socketEvents.nodeUpdated, this.updateNode.bind(this))
-			this.socket.on(socketEvents.nodeRemoved, this.removeNode.bind(this))
+			// node changes go through applyNodeEvent, see loadNodes
+			const onNodeEvent =
+				(action, getId) =>
+				(data, ...args) =>
+					this.applyNodeEvent(getId(data), action, data, ...args)
+			const byId = (data) => data.id
+			const byNodeId = (data) => data.nodeId
+
+			this.socket.on(
+				socketEvents.nodeUpdated,
+				onNodeEvent('updateNode', byId),
+			)
+			this.socket.on(
+				socketEvents.nodeRemoved,
+				onNodeEvent('removeNode', byId),
+			)
 			this.socket.on(socketEvents.nodeAdded, this.onNodeAdded.bind(this))
 
 			this.socket.on(
 				socketEvents.valueRemoved,
-				this.removeValue.bind(this),
+				onNodeEvent('removeValue', byNodeId),
 			)
 			this.socket.on(
 				socketEvents.valueUpdated,
-				this.updateValue.bind(this),
+				onNodeEvent('updateValue', byNodeId),
 			)
-
 			this.socket.on(
 				socketEvents.metadataUpdated,
-				this.setValue.bind(this),
+				onNodeEvent('setValue', byNodeId),
 			)
-
 			this.socket.on(
 				socketEvents.statistics,
-				this.setStatistics.bind(this),
+				onNodeEvent('setStatistics', byNodeId),
 			)
-
-			this.socket.on(socketEvents.nodeEvent, this.addNodeEvent.bind(this))
+			this.socket.on(
+				socketEvents.nodeEvent,
+				onNodeEvent('addNodeEvent', byNodeId),
+			)
 
 			this.socket.on(
 				socketEvents.grantSecurityClasses,
@@ -1516,6 +1555,7 @@ export default {
 			const user = Object.assign({}, this.user)
 			localStorage.setItem('user', JSON.stringify(user))
 			localStorage.removeItem('logged')
+			this.stopNodesLoad()
 
 			if (this.socket) {
 				this.socket.close()
@@ -1951,6 +1991,7 @@ export default {
 	},
 	beforeUnmount() {
 		this.unbindEvents()
+		this.stopNodesLoad()
 		if (this.socket) this.socket.close()
 	},
 }

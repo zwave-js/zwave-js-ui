@@ -80,7 +80,7 @@ export default {
 		},
 	},
 	computed: {
-		...mapState(useBaseStore, ['nodes']),
+		...mapState(useBaseStore, ['nodes', 'nodesLoad']),
 		app() {
 			return manager.getInstance(instances.APP)
 		},

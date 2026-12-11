@@ -43,6 +43,19 @@
 					</v-col>
 				</v-row>
 			</v-expand-transition>
+			<v-progress-linear
+				v-if="nodesLoad.state === 'loading' && nodesLoad.total"
+				:model-value="(nodesLoad.received / nodesLoad.total) * 100"
+				color="primary"
+				height="20"
+				rounded
+				class="mb-2"
+			>
+				<small>
+					Loading nodes {{ nodesLoad.received }} /
+					{{ nodesLoad.total }}
+				</small>
+			</v-progress-linear>
 			<nodes-table
 				v-if="!compact"
 				class="pb-8"
@@ -118,6 +131,7 @@ export default {
 	computed: {
 		...mapState(useBaseStore, [
 			'nodes',
+			'nodesLoad',
 			'zwave',
 			'controllerNode',
 			'appInfo',

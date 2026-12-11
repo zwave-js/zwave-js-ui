@@ -417,7 +417,10 @@ export default {
 		},
 	},
 	computed: {
-		...mapState(useBaseStore, ['nodes']),
+		...mapState(useBaseStore, ['nodes', 'nodesLoad']),
+		loading() {
+			return this.nodesLoad.state === 'loading' && !this.nodes.length
+		},
 		// Active device view ('physical' | 'virtual'). Backed by the shared
 		// store so the selection stays consistent with the regular table when
 		// switching between compact and normal views.
@@ -475,7 +478,6 @@ export default {
 			],
 			sortDesc: false,
 			selected: [],
-			loading: false,
 			expandedNode: null,
 			expandedNodeDialog: false,
 		}
