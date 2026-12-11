@@ -706,7 +706,7 @@ function setupSocket(server: HttpServer) {
 		socket.on(inboundEvents.init, (data, cb = noop) => {
 			if (!socket.data.legacyInit) {
 				logger.warn(
-					'A client loads state with the deprecated INITED event: use GET /api/nodes',
+					`Client ${socket.handshake.address} (${socket.handshake.headers['user-agent'] ?? 'unknown agent'}) loads state with the deprecated INITED event: use GET /api/nodes`,
 				)
 			}
 			socket.data.legacyInit = true

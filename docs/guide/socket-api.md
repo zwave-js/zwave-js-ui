@@ -98,9 +98,9 @@ These events are always delivered directly to the requesting socket and do not r
 {"type":"end"}
 ```
 
-The `meta` line comes first and `total` is the number of nodes to expect. The controller comes first, virtual nodes last. If authentication is enabled, send the JWT in the `Authorization: Bearer <token>` header.
+Send `Accept: application/x-ndjson`: without it the request can be answered with the UI page. The `meta` line comes first and `total` is the most nodes to expect (a node removed while the list streams is left out): the `end` line, not the count, tells the list is complete. The controller comes first, virtual nodes last. If authentication is enabled, send the JWT in the `Authorization: Bearer <token>` header.
 
-The response is NDJSON only when its `Content-Type` is `application/x-ndjson`. Errors found before the first line (auth, rate limit, server error) come back as a JSON body instead, like `{"success":false,"message":"...","code":3}`. An error after the first line closes the connection without the `end` line, so a response without `end` was cut short: load it again.
+The response is NDJSON only when its `Content-Type` is `application/x-ndjson`. Errors found before the first line (auth, rate limit, server error) come back as a JSON body instead, with HTTP status 200, like `{"success":false,"message":"...","code":3}`. An error after the first line closes the connection without the `end` line, so a response without `end` was cut short: load it again.
 
 Subscribe to the channels you need **before** requesting the list, so no change is missed while it downloads. Node events can arrive before the node's line: apply them again after it.
 
@@ -116,7 +116,9 @@ import { io } from "socket.io-client";
 const socket = io("http://localhost:8091");
 
 async function loadNodes() {
-  const res = await fetch("http://localhost:8091/api/nodes");
+  const res = await fetch("http://localhost:8091/api/nodes", {
+    headers: { Accept: "application/x-ndjson" },
+  });
   if (!res.headers.get("Content-Type")?.startsWith("application/x-ndjson")) {
     throw new Error((await res.json()).message);
   }

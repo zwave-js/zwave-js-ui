@@ -423,6 +423,8 @@ const NODE_STATE_CHANNELS = ['controller', 'nodes', 'values', 'statistics']
 const NODES_SUBSCRIBE_TIMEOUT_MS = 10000
 /** Longest wait between two retries of a failed node list load, in ms */
 const NODES_RETRY_MAX_MS = 30000
+/** First wait before retrying a failed node list load, doubled each time, in ms */
+const NODES_RETRY_BASE_MS = 1000
 /** Error code of a request that failed authentication */
 const AUTH_FAILED_CODE = 3
 
@@ -1375,7 +1377,10 @@ export default {
 				if (!this.socket?.connected) return
 				nodesRetryTimer = setTimeout(
 					() => this.reloadNodes(attempt + 1),
-					Math.min(NODES_RETRY_MAX_MS, 1000 * 2 ** attempt),
+					Math.min(
+						NODES_RETRY_MAX_MS,
+						NODES_RETRY_BASE_MS * 2 ** attempt,
+					),
 				)
 			}
 		},
