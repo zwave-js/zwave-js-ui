@@ -94,7 +94,8 @@ jobs:
             - name: Load the node list
               timeout-minutes: 1
               run: |
-                  curl -sf http://127.0.0.1:8091/api/nodes > nodes.ndjson
+                  # the Accept header keeps the history fallback from serving the UI index
+                  curl -sf -H 'Accept: application/x-ndjson' http://127.0.0.1:8091/api/nodes > nodes.ndjson
                   head -c 500 nodes.ndjson; echo
                   # meta first, one line per node, then end
                   jq -se '.[0].type == "meta" and .[0].total > 0
