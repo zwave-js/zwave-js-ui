@@ -2,7 +2,7 @@
 	<v-container fluid class="fill pa-0">
 		<!-- <v-text-field
 			v-model="search"
-			v-if="!loading"
+			v-if="!waitingForNodes"
 			prepend-icon="search"
 			label="Search"
 			class="mx-auto my-2"
@@ -12,7 +12,7 @@
 			clearable
 		></v-text-field> -->
 		<v-data-iterator
-			:loading="loading"
+			:loading="waitingForNodes"
 			:items="displayedNodes"
 			:search="search"
 			v-model="selected"
@@ -417,7 +417,7 @@ export default {
 		},
 	},
 	computed: {
-		...mapState(useBaseStore, ['nodes']),
+		...mapState(useBaseStore, ['nodes', 'waitingForNodes']),
 		// Active device view ('physical' | 'virtual'). Backed by the shared
 		// store so the selection stays consistent with the regular table when
 		// switching between compact and normal views.
@@ -475,7 +475,6 @@ export default {
 			],
 			sortDesc: false,
 			selected: [],
-			loading: false,
 			expandedNode: null,
 			expandedNodeDialog: false,
 		}

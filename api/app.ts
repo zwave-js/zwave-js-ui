@@ -78,6 +78,7 @@ import type { ZnifferConfig } from './lib/ZnifferManager.ts'
 import ZnifferManager from './lib/ZnifferManager.ts'
 import { getAllNamedScaleGroups, getAllSensors } from '@zwave-js/core'
 import debugManager from './lib/DebugManager.ts'
+import { compressionFilter, sendNodeList } from './lib/NodesStream.ts'
 import {
 	getImportedNodeLocation,
 	normalizeImportedNodesConfig,
@@ -159,6 +160,17 @@ const loginLimiter = rateLimit({
 const apisLimiter = rateLimit({
 	windowMs: 60 * 60 * 1000, // keep in memory for 1 hour
 	max: 500, // start blocking after 500 requests
+	skip: skipTrusted,
+	handler: function (req, res) {
+		res.json({ success: false, message: 'Max requests limit reached' })
+	},
+})
+
+// the UI loads the node list on every reconnect: keep it off the shared
+// budget, which one proxy IP (HA Ingress) spends for all its users
+const nodesLimiter = rateLimit({
+	windowMs: 60 * 1000,
+	max: 60,
 	skip: skipTrusted,
 	handler: function (req, res) {
 		res.json({ success: false, message: 'Max requests limit reached' })
@@ -582,6 +594,7 @@ app.use(
 	compression({
 		threshold: 1024, // Only compress responses larger than 1KB
 		level: 6, // Balanced compression level (0-9, higher = more compression but slower)
+		filter: compressionFilter,
 	}),
 )
 app.use(express.json({ limit: '5mb' }) as RequestHandler)
@@ -665,6 +678,21 @@ app.use(
 
 const noop = () => {}
 
+/** Client state without the nodes */
+function currentStateMeta() {
+	const state: Record<string, unknown> = gw?.zwave
+		? gw.zwave.getStateMeta()
+		: {}
+
+	if (zniffer) {
+		state.zniffer = zniffer.status()
+	}
+
+	state.debugCaptureActive = debugManager.isSessionActive()
+
+	return state
+}
+
 /**
  * Binds socketManager to `server`
  */
@@ -674,21 +702,18 @@ function setupSocket(server: HttpServer) {
 	socketManager.io.on('connection', (socket) => {
 		// Server: https://socket.io/docs/v4/server-application-structure/#all-event-handlers-are-registered-in-the-indexjs-file
 		// Client: https://socket.io/docs/v4/client-api/#socketemiteventname-args
+		// deprecated: the UI loads nodes from GET /api/nodes
 		socket.on(inboundEvents.init, (data, cb = noop) => {
-			let state = {} as any
-
-			if (gw.zwave) {
-				state = gw.zwave.getState()
+			if (!socket.data.legacyInit) {
+				logger.warn(
+					`Client ${socket.handshake.address} (${socket.handshake.headers['user-agent'] ?? 'unknown agent'}) loads state with the deprecated INITED event: use GET /api/nodes`,
+				)
 			}
-
-			if (zniffer) {
-				state.zniffer = zniffer.status()
-			}
-
-			// Add debug session status
-			state.debugCaptureActive = debugManager.isSessionActive()
-
-			cb(state)
+			socket.data.legacyInit = true
+			cb({
+				...(gw.zwave ? { nodes: gw.zwave.getNodes() } : {}),
+				...currentStateMeta(),
+			})
 		})
 
 		socket.on(
@@ -1600,6 +1625,13 @@ app.post(
 		}
 	},
 )
+
+// node list as NDJSON, streamed so the UI can render it while it loads
+app.get('/api/nodes', nodesLimiter, isAuthenticated, async function (req, res) {
+	await sendNodeList(res, gw?.zwave?.nodes, currentStateMeta(), (error) =>
+		logger.error('Error while streaming nodes', error),
+	)
+})
 
 // get config
 app.get('/api/exportConfig', apisLimiter, isAuthenticated, function (req, res) {

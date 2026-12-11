@@ -1527,10 +1527,17 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 		return status
 	}
 
-	/** Used to get the general state of the client. Sent to socket on connection */
+	/** General state of the client, nodes included */
 	getState() {
 		return {
 			nodes: this.getNodes(),
+			...this.getStateMeta(),
+		}
+	}
+
+	/** General state of the client without the nodes */
+	getStateMeta() {
+		return {
 			info: this.getInfo(),
 			error: this.error,
 			cntStatus: this.cntStatus,
@@ -3336,12 +3343,15 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 		}
 	}
 
-	private async sendInitToSockets() {
-		const sockets = await this.socket.fetchSockets()
+	private async announceNodesReload() {
+		this.sendToSocket(socketEvents.nodesReload, undefined)
 
+		// deprecated: clients that load state with INITED still get it pushed
+		const sockets = await this.socket.fetchSockets()
 		for (const socket of sockets) {
-			// force send init to all connected sockets
-			socket.emit(socketEvents.init, this.getState())
+			if (socket.data.legacyInit) {
+				socket.emit(socketEvents.init, this.getState())
+			}
 		}
 	}
 
@@ -7168,7 +7178,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 
 		logger.info(`Scanning network with homeid: ${homeHex}`)
 
-		await this.sendInitToSockets()
+		await this.announceNodesReload()
 
 		this.loadFakeNodes().catch((e) => {
 			logger.error(`Error while loading fake nodes: ${e.message}`)

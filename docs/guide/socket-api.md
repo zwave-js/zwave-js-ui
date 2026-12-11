@@ -68,7 +68,7 @@ socket.emit("SUBSCRIBE", { channels: ["all"] });
 | Channel | Events | Description |
 | --- | --- | --- |
 | `controller` | `CONTROLLER_CMD`, `CONNECTED`, `INFO` | Controller status, connection state, app info |
-| `nodes` | `NODE_FOUND`, `NODE_ADDED`, `NODE_REMOVED`, `NODE_UPDATED`, `NODE_EVENT`, `GRANT_SECURITY_CLASSES`, `VALIDATE_DSK`, `INCLUSION_ABORTED` | Node lifecycle, inclusion/exclusion, security negotiation |
+| `nodes` | `NODE_FOUND`, `NODE_ADDED`, `NODE_REMOVED`, `NODE_UPDATED`, `NODES_RELOAD`, `NODE_EVENT`, `GRANT_SECURITY_CLASSES`, `VALIDATE_DSK`, `INCLUSION_ABORTED` | Node lifecycle, inclusion/exclusion, security negotiation. `NODES_RELOAD` means the whole list changed (e.g. driver restart): load it again |
 | `values` | `VALUE_UPDATED`, `VALUE_REMOVED`, `METADATA_UPDATED` | Value changes (sensors, switches, battery, etc.) |
 | `statistics` | `STATISTICS` | Node and driver communication statistics |
 | `firmware` | `OTW_FIRMWARE_UPDATE` | Over-the-wire firmware update progress |
@@ -84,8 +84,27 @@ These events are always delivered directly to the requesting socket and do not r
 
 | Event | Description |
 | --- | --- |
-| `INIT` | Initial state event; not guaranteed on every connection. Use the `INITED` acknowledgement callback to reliably fetch the initial snapshot. |
+| `INIT` | **Deprecated.** Full state pushed after a driver restart, only to sockets that requested state with `INITED`. Use `NODES_RELOAD` and [`GET /api/nodes`](#loading-the-node-list) instead. |
 | `API_RETURN` | Response to a `ZWAVE_API` call (delivered via callback) |
+
+## Loading the node list
+
+`GET /api/nodes` returns the full node list as [NDJSON](https://github.com/ndjson/ndjson-spec), one JSON object per line, sent as it is produced:
+
+```json
+{"type":"meta","total":42,"info":{...},"cntStatus":"...","error":null,"inclusionState":0,"debugCaptureActive":false}
+{"type":"node","node":{"id":1,...}}
+{"type":"node","node":{"id":2,...}}
+{"type":"end"}
+```
+
+Send `Accept: application/x-ndjson`: without it the request can be answered with the UI page. The `meta` line comes first (its `error` is the controller error, not a failed load) and `total` is the most nodes to expect (a node removed while the list streams is left out): the `end` line, not the count, tells the list is complete. The controller comes first, virtual nodes last. If authentication is enabled, send the JWT in the `Authorization: Bearer <token>` header.
+
+The response is NDJSON only when its `Content-Type` is `application/x-ndjson`. Errors found before the first line (auth, rate limit, server error) come back as a JSON body instead, with HTTP status 200, like `{"success":false,"message":"...","code":3}`. An error after the first line closes the connection without the `end` line, so a response without `end` was cut short: load it again.
+
+Subscribe to the channels you need **before** requesting the list, so no change is missed while it downloads. Node events can arrive before the node's line: apply them again after it.
+
+The `INITED` socket event, which returns the same state through its acknowledgement callback, still works but is **deprecated**: on large networks its single large message can take longer than the Socket.IO transport upgrade allows on slow links.
 
 ## Example: minimal external client
 
@@ -96,15 +115,26 @@ import { io } from "socket.io-client";
 
 const socket = io("http://localhost:8091");
 
-socket.on("connect", () => {
-  // Subscribe only to what we need
-  socket.emit("SUBSCRIBE", { channels: ["nodes"] });
-
-  // Request initial state
-  socket.emit("INITED", true, (state) => {
-    console.log("Initial nodes:", Object.keys(state.nodes).length);
+async function loadNodes() {
+  const res = await fetch("http://localhost:8091/api/nodes", {
+    headers: { Accept: "application/x-ndjson" },
   });
+  if (!res.headers.get("Content-Type")?.startsWith("application/x-ndjson")) {
+    throw new Error((await res.json()).message);
+  }
+  const lines = (await res.text()).trim().split("\n").map((l) => JSON.parse(l));
+  if (lines.at(-1)?.type !== "end") throw new Error("Node list cut short");
+  const nodes = lines.filter((l) => l.type === "node").map((l) => l.node);
+  console.log("Initial nodes:", nodes.length);
+}
+
+socket.on("connect", async () => {
+  // Subscribe only to what we need, then load the list
+  await socket.emitWithAck("SUBSCRIBE", { channels: ["nodes"] });
+  await loadNodes();
 });
+
+socket.on("NODES_RELOAD", loadNodes);
 
 socket.on("NODE_UPDATED", (node) => {
   console.log(`Node ${node.id} updated: ${node.name} (${node.status})`);

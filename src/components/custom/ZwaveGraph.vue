@@ -462,7 +462,7 @@ export default {
 						this.onNodeUpdate.bind(this, args[0]),
 						1000,
 					)
-				} else if (name === 'initNodes') {
+				} else if (name === 'upsertNodes') {
 					this.debounceRefresh()
 				} else if (name === 'updateNode') {
 					after(() => {

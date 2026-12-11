@@ -8,3 +8,6 @@ export function regionSupportsAutoPowerlevel(region: RFRegion): boolean {
 		region === RFRegion['USA (Long Range)']
 	)
 }
+
+/** Content type of the streamed node list (`GET /api/nodes`) */
+export const NDJSON_CONTENT_TYPE = 'application/x-ndjson'

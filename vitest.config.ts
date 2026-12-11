@@ -16,9 +16,10 @@ export default defineConfig({
 				find: /^@\/(.+)/,
 				replacement: `${path.resolve(__dirname, 'src')}/$1`,
 			},
+			// the sources, not the `server/` build: tests run without building
 			{
 				find: /^@server\/(.+)/,
-				replacement: `${path.resolve(__dirname, 'server')}/$1`,
+				replacement: `${path.resolve(__dirname, 'api')}/$1`,
 			},
 		],
 	},
