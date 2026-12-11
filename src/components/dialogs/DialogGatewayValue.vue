@@ -437,8 +437,8 @@ export default {
 			return highlight(code, languages.js) // returns html
 		},
 		valueTitle(v) {
-			// the id carries cc and endpoint, and makes the value searchable by id
-			return '[' + v.id + '] ' + (v.label || v.id)
+			// id shows cc and endpoint, and makes values searchable by it
+			return `[${v.id}] ${v.label || v.id}`
 		},
 		isSensor(v) {
 			return v && (v.commandClass === 0x31 || v.commandClass === 0x32)
