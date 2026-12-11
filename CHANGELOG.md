@@ -1,5 +1,28 @@
 # Changelog
 
+## [11.28.0](https://github.com/zwave-js/zwave-js-ui/compare/v11.27.3...v11.28.0) (2026-12-11)
+
+### ✨ Features
+
+* bump zwave-js@15.34.1 ([#4965](https://github.com/zwave-js/zwave-js-ui/issues/4965)) ([cda9624](https://github.com/zwave-js/zwave-js-ui/commit/cda96245f143957fdcb4018f437ec845ceeb086b))
+* **ui:** allow multiple devices in one device values configuration entry ([#4959](https://github.com/zwave-js/zwave-js-ui/issues/4959)) ([050ddeb](https://github.com/zwave-js/zwave-js-ui/commit/050ddebc501e0ab17f5d99448919e29e6e19895c))
+* **ui:** mesh health list on the floorplan map (C) ([#4929](https://github.com/zwave-js/zwave-js-ui/issues/4929)) ([c9e479b](https://github.com/zwave-js/zwave-js-ui/commit/c9e479be42a9d39b1447526874f67d10361a68e1)), closes [#4858](https://github.com/zwave-js/zwave-js-ui/issues/4858) [#4877](https://github.com/zwave-js/zwave-js-ui/issues/4877) [#4901](https://github.com/zwave-js/zwave-js-ui/issues/4901)
+
+### 🐛 Bug Fixes
+
+* cap the driver function cache to the 50 most recent snippets ([#4954](https://github.com/zwave-js/zwave-js-ui/issues/4954)) ([8df752e](https://github.com/zwave-js/zwave-js-ui/commit/8df752e2f30818f3f1eaed4a70fa3942cd4cbbd0))
+* do not arm config and firmware check timers after close or restart ([#4956](https://github.com/zwave-js/zwave-js-ui/issues/4956)) ([a9f4623](https://github.com/zwave-js/zwave-js-ui/commit/a9f462332a7dbcd064d13750993ff7819493b16d)), closes [#scheduled](https://github.com/zwave-js/zwave-js-ui/issues/scheduled)
+* stop every scheduled job Cron, even when job names repeat ([#4955](https://github.com/zwave-js/zwave-js-ui/issues/4955)) ([d4f0fee](https://github.com/zwave-js/zwave-js-ui/commit/d4f0feeadef829f9ad245e4437a938e0b8d0d85a))
+* **ui:** let user choose LR or classic when adding SmartStart node from inclusion dialog ([#4880](https://github.com/zwave-js/zwave-js-ui/issues/4880)) ([71f07cd](https://github.com/zwave-js/zwave-js-ui/commit/71f07cdd859a6d5b652881a01bb936b101c02290)), closes [#4872](https://github.com/zwave-js/zwave-js-ui/issues/4872)
+* **ui:** log out when the server rejects the socket for auth ([#4962](https://github.com/zwave-js/zwave-js-ui/issues/4962)) ([90507c4](https://github.com/zwave-js/zwave-js-ui/commit/90507c4083f71d64ce64026ea21cdd0e72ade1eb))
+* **ui:** use the Last Active text style for the Last Awake column ([#4957](https://github.com/zwave-js/zwave-js-ui/issues/4957)) ([25a5af8](https://github.com/zwave-js/zwave-js-ui/commit/25a5af8c9d1fa5240e740ac31eea573429247b73))
+* use Windows-safe file names for Zniffer captures and debug packages ([#4940](https://github.com/zwave-js/zwave-js-ui/issues/4940)) ([0601c32](https://github.com/zwave-js/zwave-js-ui/commit/0601c32cb01ee19c0e5267cc245665aadfdae258)), closes [#4930](https://github.com/zwave-js/zwave-js-ui/issues/4930)
+* **zwave:** don't log the encryption key of esphome:// ports ([#4961](https://github.com/zwave-js/zwave-js-ui/issues/4961)) ([aecce98](https://github.com/zwave-js/zwave-js-ui/commit/aecce9809cfd3dd9d3d1caf2524cd5983b36589f)), closes [zwave-js/zwave-js#9555](https://github.com/zwave-js/zwave-js/issues/9555)
+
+### 🔧 Chores
+
+* **deps:** pin docker/dockerfile docker tag to 572cebb ([#4933](https://github.com/zwave-js/zwave-js-ui/issues/4933)) ([23ca600](https://github.com/zwave-js/zwave-js-ui/commit/23ca600a15d9fd918bbfd04be85f04679b3b8a8f))
+
 ## [11.27.3](https://github.com/zwave-js/zwave-js-ui/compare/v11.27.2...v11.27.3) (2026-12-07)
 
 ### ✨ Features
