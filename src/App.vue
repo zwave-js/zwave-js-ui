@@ -399,6 +399,7 @@ import logger from './lib/logger'
 import {
 	socketEvents,
 	inboundEvents as socketActions,
+	SOCKET_AUTH_ERROR,
 } from '@server/lib/SocketEvents'
 import { getEnumMemberName } from '@zwave-js/shared'
 import { FirmwareUpdateStatus } from '@zwave-js/cc'
@@ -1421,12 +1422,9 @@ export default {
 
 			this.socket.on('connect_error', (err) => {
 				log.warn('Socket connect error', err.message)
-				// Thrown by socketManager.authMiddleware in api/app.ts
-				if (
-					err.message === 'Authentication error' &&
-					!this.socket.active
-				) {
-					// Not retried; if auth was off at load, re-check so logout redirects
+				// The client does not retry a middleware rejection
+				if (err.message === SOCKET_AUTH_ERROR) {
+					// If auth was off at load, re-check so logout redirects
 					if (this.auth) {
 						this.logout()
 					} else {

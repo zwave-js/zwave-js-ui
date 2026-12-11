@@ -38,6 +38,9 @@ export const inboundEvents = {
 } as const
 export type inboundEvents = (typeof inboundEvents)[keyof typeof inboundEvents]
 
+// connect_error message the auth middleware rejects with; the UI logs out on it
+export const SOCKET_AUTH_ERROR = 'Authentication error'
+
 /** Channel-to-events mapping for room-based Socket.IO filtering */
 export const channelMap: Record<string, socketEvents[]> = {
 	controller: [
