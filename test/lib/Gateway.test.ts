@@ -143,28 +143,30 @@ describe('#Gateway', () => {
 	describe('#_getDiscoveryTopic()', () => {
 		const node = { id: 5, name: 'Fenêtre', loc: 'Cuisine' } as ZUINode
 		const hassDevice = { type: 'switch', object_id: 'switch' } as any
-
-		it('uses location and name by default', () => {
-			expect(
-				gw['_getDiscoveryTopic'](hassDevice, node, 'Cuisine-Fenêtre'),
-			).to.equal('switch/Cuisine-Fenêtre/switch/config')
-		})
-
-		it('uses the node id when discoveryUseNodeId is enabled', () => {
-			const gwNodeId = new Gateway(
-				{ type: 0, discoveryUseNodeId: true },
+		const topic = (config: Record<string, any>, n: ZUINode = node) => {
+			const gateway = new Gateway(
+				{ type: 0, ...config },
 				null as any,
 				null as any,
 			)
-
-			expect(
-				gwNodeId['_getDiscoveryTopic'](
-					hassDevice,
-					node,
-					'Cuisine-Fenêtre',
-				),
-			).to.equal('switch/nodeID_5/switch/config')
 			closeWatchers()
+			return gateway['_getDiscoveryTopic'](hassDevice, n)
+		}
+
+		it('uses location and name by default', () => {
+			expect(topic({})).to.equal('switch/Cuisine-Fenêtre/switch/config')
+			expect(topic({ ignoreLoc: true })).to.equal(
+				'switch/Fenêtre/switch/config',
+			)
+			expect(topic({}, { id: 5 } as ZUINode)).to.equal(
+				'switch/nodeID_5/switch/config',
+			)
+		})
+
+		it('uses the node id when discoveryUseNodeId is enabled', () => {
+			expect(topic({ discoveryUseNodeId: true })).to.equal(
+				'switch/nodeID_5/switch/config',
+			)
 		})
 	})
 
@@ -183,7 +185,7 @@ describe('#Gateway', () => {
 			writeable: true,
 		} as unknown as ZUIValueId
 
-		const discover = (config: Record<string, any>) => {
+		const discoverDevice = (config: Record<string, any>) => {
 			const gateway = new Gateway(
 				{ type: 1, hassDiscovery: true, values: [], ...config },
 				{ homeHex: 'abcdef01' } as any,
@@ -208,8 +210,10 @@ describe('#Gateway', () => {
 				hassDevices: {},
 			} as unknown as ZUINode
 			gateway.discoverValue(node, vId)
-			return publish.mock.calls[0][0].discovery_payload.enabled_by_default
+			return publish.mock.calls[0][0]
 		}
+		const discover = (config: Record<string, any>) =>
+			discoverDevice(config).discovery_payload.enabled_by_default
 
 		const valueConf = (ccConfigEnableDiscovery?: boolean | null) => ({
 			values: [
@@ -237,6 +241,12 @@ describe('#Gateway', () => {
 				}),
 			).to.equal(false)
 			expect(discover(valueConf(true))).to.equal(true)
+		})
+
+		it('uses the node id in the discovery topic when enabled', () => {
+			expect(
+				discoverDevice({ discoveryUseNodeId: true }).discoveryTopic,
+			).to.match(/^number\/nodeID_1\//)
 		})
 
 		it('follows the global setting when the per-value flag is unset', () => {

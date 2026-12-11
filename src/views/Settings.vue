@@ -2141,7 +2141,7 @@
 									>
 										<v-switch
 											label="Use node ID in discovery topics"
-											hint="Use the node ID (nodeID_N) instead of location and name in discovery topics. Fixes names with accents or other characters Home Assistant rejects. After changing it, Rediscover nodes (and Store stored devices again)"
+											hint="Discovery topics use the node ID instead of location and name. After changing it, rediscover nodes and store stored devices again"
 											v-model="
 												newGateway.discoveryUseNodeId
 											"
