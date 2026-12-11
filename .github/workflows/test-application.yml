@@ -103,6 +103,14 @@ jobs:
                     and ([.[] | select(.type == "node")] | length) == .[0].total
                     and .[-1].type == "end"' nodes.ndjson
 
+            - name: Load summaries, and full nodes on request
+              timeout-minutes: 1
+              run: |
+                  curl -sf http://127.0.0.1:8091/api/nodes \
+                    | jq -se '[.[] | select(.type == "node") | .node | has("values")] | any | not'
+                  curl -sf 'http://127.0.0.1:8091/api/nodes?full=1' \
+                    | jq -se '[.[] | select(.type == "node") | .node | has("values")] | any'
+
             - name: Output backend logs
               if: always()
               run: |

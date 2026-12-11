@@ -123,13 +123,19 @@ describe('node summary and detail', () => {
 		client['_onNodeFound']({ id: 2 } as any)
 		await nextTick()
 
-		expect(sent.slice(0, 2)).toEqual(
-			toBoth(
+		expect(sent).toEqual([
+			...toBoth(
 				socketEvents.nodeFound,
 				{ node: toNodeSummary(n) },
 				{ node: n },
 			),
-		)
+			// the full update that follows, as for any other node
+			...toBoth(
+				socketEvents.nodeUpdated,
+				{ ...toNodeSummary(n), detailStale: true },
+				n,
+			).map((s) => ({ ...s, args: [...s.args, false] })),
+		])
 	})
 
 	it('a removed node is sent as a summary, whole to INITED sockets', async () => {

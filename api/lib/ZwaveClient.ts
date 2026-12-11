@@ -211,9 +211,6 @@ function validateMethods<T extends readonly (keyof ZwaveClient)[]>(
 }
 
 // ZwaveClient Apis that can be called with MQTT apis
-/** Results not written to the log: asked for by every UI view, large, and holding lock user codes */
-const UNLOGGED_API_RESULTS: ReadonlySet<string> = new Set(['getNodesDetail'])
-
 export const allowedApis = validateMethods([
 	'setNodeName',
 	'setNodeLocation',
@@ -3469,8 +3466,9 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	}
 
 	/**
-	 * Sends the node without its detail fields (see `NODE_DETAIL_KEYS`).
-	 * `detailStale` tells clients to reload the detail they have of it.
+	 * Sends the node without its detail fields (see `NODE_DETAIL_KEYS`), and
+	 * whole to INITED sockets. `detailStale` tells clients to reload the
+	 * detail they have of it.
 	 */
 	private sendStaleNodeSummary(node: ZUINode) {
 		const summary: ZUIStaleNodeSummary = {
@@ -6870,7 +6868,10 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	) {
 		let err: string, result: ReturnType<ZwaveClient[T]>
 
-		logger.log('info', 'Calling api %s with args: %o', apiName, args)
+		// asked for by every UI view: frequent, large, and holds lock user codes
+		const isNodeDetail = apiName === 'getNodesDetail'
+		const level = isNodeDetail ? 'debug' : 'info'
+		logger.log(level, 'Calling api %s with args: %o', apiName, args)
 
 		if (this.driverReady || this.driver?.mode === DriverMode.Bootloader) {
 			try {
@@ -6906,9 +6907,11 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 			}
 		}
 		logger.log(
-			'info',
+			level,
 			`${toReturn.message} ${apiName} %o`,
-			UNLOGGED_API_RESULTS.has(apiName) ? '(result not logged)' : result,
+			isNodeDetail
+				? `${(result as unknown[])?.length ?? 0} nodes`
+				: result,
 		)
 
 		toReturn.args = args

@@ -121,7 +121,7 @@ export async function sendNodeList<T extends StreamedNode>(
 	nodes: Map<number, T> | undefined,
 	meta: Record<string, unknown>,
 	onError: (error: Error) => void,
-	toLine: (node: T) => unknown = (node) => node,
+	toLine: (node: T) => unknown,
 ): Promise<void> {
 	const ids = sortNodesForLoad([...(nodes?.values() ?? [])]).map((n) => n.id)
 	try {

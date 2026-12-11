@@ -399,6 +399,9 @@ const useBaseStore = defineStore('base', {
 			// using this.nodes = [] doesn't work for reactivity
 			this.nodes.splice(0, this.nodes.length)
 			this.nodesMap = new Map()
+			// the detail went with the nodes
+			this.nodeDetail.clear()
+			detailRequests.clear()
 		},
 		/** Applies streamed nodes, then the events kept for each of them */
 		upsertNodes(nodes, session) {
@@ -586,7 +589,7 @@ const useBaseStore = defineStore('base', {
 					.map((id) => detailRequests.get(id)?.promise)
 					.filter(Boolean)).length > 0
 			) {
-				await Promise.allSettled(pending)
+				await Promise.all(pending)
 			}
 		},
 		/**
@@ -640,22 +643,19 @@ const useBaseStore = defineStore('base', {
 						}
 					})
 				} catch (error) {
+					log.error(
+						`Error while loading the detail of nodes ${ids.join(', ')}`,
+						error,
+					)
 					for (const id of ids) {
 						if (isCurrent(id)) this.nodeDetail.set(id, 'error')
 					}
-					throw error
 				} finally {
 					for (const id of ids) {
 						if (isCurrent(id)) detailRequests.delete(id)
 					}
 				}
 			})()
-			request.promise.catch((error) =>
-				log.error(
-					`Error while loading the detail of nodes ${ids.join(', ')}`,
-					error,
-				),
-			)
 		},
 		/** Puts the detail into its node, returns false if the node is unknown */
 		applyNodeDetail(detail) {

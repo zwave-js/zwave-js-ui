@@ -240,7 +240,7 @@ describe('sendNodeList', () => {
 	function listApp(
 		nodes: Map<number, Record<string, unknown> & { id: number }>,
 		meta: Record<string, unknown> = {},
-		toLine?: (node: any) => unknown,
+		toLine: (node: any) => unknown = (node) => node,
 	) {
 		const errors: Error[] = []
 		const a = express()

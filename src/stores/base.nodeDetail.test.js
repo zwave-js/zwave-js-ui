@@ -188,6 +188,53 @@ describe('base store: node detail', () => {
 		expect(store.nodeDetail.get(1)).toBe('loaded')
 	})
 
+	it('a failure of an overtaken request leaves the newer one alone', async () => {
+		const rejects = []
+		requester.mockImplementation(
+			(ids, apply) =>
+				new Promise((resolve, reject) => {
+					rejects.push(reject)
+					if (rejects.length === 2) {
+						apply(ids.map((id) => detail(id)))
+						resolve()
+					}
+				}),
+		)
+		store.fetchNodesDetail([1])
+		store.fetchNodesDetail([1])
+		await vi.advanceTimersByTimeAsync(0)
+		expect(store.nodeDetail.get(1)).toBe('loaded')
+
+		rejects[0](new Error('timeout'))
+		await vi.advanceTimersByTimeAsync(0)
+		expect(store.nodeDetail.get(1)).toBe('loaded')
+	})
+
+	it('keeps reloading stale detail while any view still shows it', async () => {
+		retain(1)
+		retain(1)
+		await store.ensureNodesDetail([1])
+		store.releaseNodeDetail(1)
+		retained.pop()
+		requester.mockClear()
+
+		store.updateNode({ ...node(1), detailStale: true })
+		await vi.advanceTimersByTimeAsync(300)
+		expect(requester).toHaveBeenCalledTimes(1)
+		expect(store.nodeDetail.get(1)).toBe('loaded')
+	})
+
+	it('a reset forgets the detail with the nodes', async () => {
+		await store.ensureNodesDetail([1])
+		store.resetNodes()
+		store.updateNode(node(1))
+
+		// a summary-only node: value events must not reach it
+		store.updateValue({ id: '1-37-0-currentValue', nodeId: 1, value: true })
+		expect(store.nodeDetail.has(1)).toBe(false)
+		expect(store.getNode(1).values).toBeUndefined()
+	})
+
 	it('a failed load ends in the error state and can be retried', async () => {
 		requester.mockRejectedValueOnce(new Error('timeout'))
 		await store.ensureNodesDetail([1])
