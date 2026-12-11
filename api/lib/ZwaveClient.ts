@@ -1113,9 +1113,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	 */
 	checkIfDestroyed() {
 		if (this.destroyed) {
-			logger.debug(
-				`Client listening on '${this.cfg.port}' is destroyed, closing`,
-			)
+			logger.debug('Client is destroyed, closing')
 			this.close(true).catch((error) => {
 				logger.error(`Error while closing driver: ${error.message}`)
 			})
@@ -2985,7 +2983,9 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 		}
 
 		if (this.driverReady) {
-			logger.info(`Driver already connected to ${this.cfg.port}`)
+			logger.info(
+				`Driver already connected to ${this._driver.serialPort}`,
+			)
 			return
 		}
 
@@ -3215,7 +3215,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 				this._onOTWFirmwareUpdateFinished.bind(this),
 			)
 
-			logger.info(`Connecting to ${this.cfg.port}`)
+			logger.info(`Connecting to ${this._driver.serialPort}`)
 
 			// setup user callbacks only if there are connected clients
 			this.hasUserCallbacks =
