@@ -24,7 +24,7 @@
 								></v-select>
 							</v-col>
 							<v-col cols="12">
-								<v-select
+								<v-autocomplete
 									v-model="editedValue.value"
 									label="Value"
 									:hint="
@@ -35,32 +35,15 @@
 									required
 									return-object
 									:rules="[required]"
-									item-title="label"
+									:item-title="getValueTitle"
 									item-value="id"
 									:items="deviceValues"
 								>
-									<template #selection="{ item }">
-										{{
-											(item.raw.label || item.raw.id) +
-											(item.raw.endpoint > 1
-												? ' - Endpoint ' +
-													item.raw.endpoint
-												: '')
-										}}
-									</template>
 									<template
 										#item="{ item, props: itemProps }"
 									>
 										<v-list-item
 											v-bind="itemProps"
-											:title="
-												(item.raw.label ||
-													item.raw.id) +
-												(item.raw.endpoint > 0
-													? ' - Endpoint ' +
-														item.raw.endpoint
-													: '')
-											"
 											:subtitle="
 												item.raw.description ||
 												'No description available'
@@ -68,7 +51,7 @@
 										>
 										</v-list-item>
 									</template>
-								</v-select>
+								</v-autocomplete>
 							</v-col>
 							<v-col
 								v-if="
@@ -268,7 +251,12 @@ import 'prismjs/themes/prism-tomorrow.css' // import syntax highlighting styles
 import { mapState } from 'pinia'
 import useBaseStore from '../../stores/base.js'
 import { defineAsyncComponent } from 'vue'
-import { deviceIdList, requiredRule, sharedDeviceValues } from '@/lib/utils'
+import {
+	deviceIdList,
+	getValueTitle,
+	requiredRule,
+	sharedDeviceValues,
+} from '@/lib/utils'
 
 export default {
 	components: {
@@ -450,6 +438,7 @@ export default {
 				this.editedValue.value = undefined
 			}
 		},
+		getValueTitle,
 		highlighter(code) {
 			return highlight(code, languages.js) // returns html
 		},

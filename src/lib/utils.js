@@ -241,6 +241,11 @@ export function getValueHint(valueId) {
 	return [description, range].filter(Boolean).join(' ')
 }
 
+// id shows cc and endpoint, and makes values searchable by it
+export function getValueTitle(valueId) {
+	return `[${valueId.id}] ${valueId.label || valueId.id}`
+}
+
 export function isUndef(v) {
 	return v === undefined || v === null || v === ''
 }
