@@ -103,7 +103,11 @@ export async function streamNodes(
 		}
 	}
 
-	if (!closed) res.end(JSON.stringify({ type: 'end' }) + '\n')
+	if (closed) return
+	res.end(JSON.stringify({ type: 'end' }) + '\n')
+	logger.debug(
+		`Node list sent: ${written}/${ids.length} nodes in ${Date.now() - start} ms`,
+	)
 }
 
 /**

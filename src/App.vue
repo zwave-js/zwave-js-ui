@@ -1338,7 +1338,7 @@ export default {
 		 * Applies the node list meta. `statusIsOlder` when a controller event
 		 * arrived during the load: the meta was built before it
 		 */
-		onStateMeta(data, statusIsOlder = false) {
+		onStateMeta(data, statusIsOlder) {
 			if (data.info) this.setAppInfo(data.info)
 			this.setZnifferState(data.zniffer)
 			if (!statusIsOlder) {

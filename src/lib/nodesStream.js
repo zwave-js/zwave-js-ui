@@ -54,7 +54,12 @@ export async function fetchNodesList({ signal, onLine }) {
 	const touch = () => {
 		clearTimeout(idleTimer)
 		idleTimer = setTimeout(
-			() => controller.abort(new Error('Node list stopped arriving')),
+			() =>
+				controller.abort(
+					new Error(
+						'Node list stopped arriving: a proxy may be buffering /api/nodes',
+					),
+				),
 			NODES_IDLE_TIMEOUT_MS,
 		)
 	}
