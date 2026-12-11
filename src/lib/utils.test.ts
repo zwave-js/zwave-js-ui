@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest'
-import { getValueHint, isValidQRCodeString, plural } from './utils.js'
+import {
+	getValueHint,
+	getValueTitle,
+	isValidQRCodeString,
+	plural,
+} from './utils.js'
 
 describe('#getValueHint()', () => {
 	it.each([
@@ -19,6 +24,18 @@ describe('#getValueHint()', () => {
 		],
 	])('%o -> %s', (valueId, hint) => {
 		expect(getValueHint(valueId)).to.equal(hint)
+	})
+})
+
+describe('#getValueTitle()', () => {
+	it.each([
+		[
+			{ id: '38-1-currentValue', label: 'Current Value' },
+			'[38-1-currentValue] Current Value',
+		],
+		[{ id: '112-0-3' }, '[112-0-3] 112-0-3'],
+	])('%o -> %s', (valueId, title) => {
+		expect(getValueTitle(valueId)).to.equal(title)
 	})
 })
 

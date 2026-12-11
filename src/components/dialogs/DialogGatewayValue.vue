@@ -35,7 +35,7 @@
 									required
 									return-object
 									:rules="[required]"
-									:item-title="valueTitle"
+									:item-title="getValueTitle"
 									item-value="id"
 									:items="deviceValues"
 								>
@@ -251,7 +251,12 @@ import 'prismjs/themes/prism-tomorrow.css' // import syntax highlighting styles
 import { mapState } from 'pinia'
 import useBaseStore from '../../stores/base.js'
 import { defineAsyncComponent } from 'vue'
-import { deviceIdList, requiredRule, sharedDeviceValues } from '@/lib/utils'
+import {
+	deviceIdList,
+	getValueTitle,
+	requiredRule,
+	sharedDeviceValues,
+} from '@/lib/utils'
 
 export default {
 	components: {
@@ -433,12 +438,9 @@ export default {
 				this.editedValue.value = undefined
 			}
 		},
+		getValueTitle,
 		highlighter(code) {
 			return highlight(code, languages.js) // returns html
-		},
-		valueTitle(v) {
-			// id shows cc and endpoint, and makes values searchable by it
-			return `[${v.id}] ${v.label || v.id}`
 		},
 		isSensor(v) {
 			return v && (v.commandClass === 0x31 || v.commandClass === 0x32)

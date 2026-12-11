@@ -558,6 +558,10 @@ export default {
 		commandGroups() {
 			if (this.node) {
 				const groups = {}
+				// empty groups have no version
+				const groupKey = (name, id, version) =>
+					`${name} (${id})` +
+					(version !== undefined ? ` v${version}` : '')
 				let addConfiguration = true
 
 				for (const v of this.node.values) {
@@ -570,7 +574,11 @@ export default {
 						continue
 					}
 
-					const className = `${v.commandClassName} (${v.commandClass}) v${v.commandClassVersion}`
+					const className = groupKey(
+						v.commandClassName,
+						v.commandClass,
+						v.commandClassVersion,
+					)
 					if (!groups[className]) {
 						if (v.commandClassName === 'Configuration') {
 							addConfiguration = false
@@ -582,8 +590,9 @@ export default {
 
 				// add empty confgiguration CC group
 				if (addConfiguration) {
-					groups[`Configuration (${CommandClasses.Configuration})`] =
-						[]
+					groups[
+						groupKey('Configuration', CommandClasses.Configuration)
+					] = []
 				}
 
 				return groups
