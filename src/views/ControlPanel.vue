@@ -59,7 +59,7 @@
 				class="mb-2"
 			>
 				<small v-if="nodesLoad.state === 'error'">
-					Could not load the node list, retrying
+					Could not load the whole node list
 					<template v-if="nodesLoad.total">
 						({{ nodesLoad.received }} / {{ nodesLoad.total }})
 					</template>

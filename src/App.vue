@@ -414,6 +414,8 @@ let socketQueue = []
 /** Bumped by each node reload, and by stopping them: older runs give up */
 let nodesReloadRun = 0
 let nodesRetryTimer
+/** Controller status events received, to tell if one beat the node list meta */
+let controllerEvents = 0
 
 const log = logger.get('App')
 
@@ -1332,14 +1334,20 @@ export default {
 				log.error(error)
 			}
 		},
-		onStateMeta(data) {
+		/**
+		 * Applies the node list meta. `statusIsOlder` when a controller event
+		 * arrived during the load: the meta was built before it
+		 */
+		onStateMeta(data, statusIsOlder = false) {
 			if (data.info) this.setAppInfo(data.info)
 			this.setZnifferState(data.zniffer)
-			this.setControllerStatus({
-				error: data.error,
-				status: data.cntStatus,
-				inclusionState: data.inclusionState,
-			})
+			if (!statusIsOlder) {
+				this.setControllerStatus({
+					error: data.error,
+					status: data.cntStatus,
+					inclusionState: data.inclusionState,
+				})
+			}
 			this.debugCaptureActive = data.debugCaptureActive
 		},
 		async reloadNodes(attempt = 0) {
@@ -1358,7 +1366,11 @@ export default {
 			if (run !== nodesReloadRun) return
 
 			try {
-				await this.loadNodes({ onMeta: this.onStateMeta.bind(this) })
+				const seen = controllerEvents
+				await this.loadNodes({
+					onMeta: (meta) =>
+						this.onStateMeta(meta, controllerEvents !== seen),
+				})
 			} catch (error) {
 				if (error.code === AUTH_FAILED_CODE) {
 					this.logout()
@@ -1507,10 +1519,10 @@ export default {
 			this.socket.on(socketEvents.info, this.setAppInfo.bind(this))
 
 			this.socket.on(socketEvents.connected, this.setAppInfo.bind(this))
-			this.socket.on(
-				socketEvents.controller,
-				this.setControllerStatus.bind(this),
-			)
+			this.socket.on(socketEvents.controller, (data) => {
+				controllerEvents++
+				this.setControllerStatus(data)
+			})
 
 			// node changes go through applyNodeEvent, which holds them back while the list loads
 			const onNodeEvent =

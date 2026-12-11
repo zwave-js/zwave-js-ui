@@ -95,7 +95,7 @@ jobs:
               timeout-minutes: 1
               run: |
                   # the Accept header keeps the history fallback from serving the UI index
-                  curl -sf --compressed -H 'Accept: application/x-ndjson' http://127.0.0.1:8091/api/nodes > nodes.ndjson
+                  curl -sSf --compressed -H 'Accept: application/x-ndjson' http://127.0.0.1:8091/api/nodes > nodes.ndjson
                   head -c 500 nodes.ndjson; echo
                   # meta first, one line per node, then end
                   jq -se '.[0].type == "meta" and .[0].total > 0

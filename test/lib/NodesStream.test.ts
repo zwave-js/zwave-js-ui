@@ -269,6 +269,20 @@ describe('sendNodeList', () => {
 		expect(lines.at(-1)).toEqual({ type: 'end' })
 	})
 
+	it('meta keys cannot replace the line type or the total', async () => {
+		const { a } = listApp(new Map([[1, { id: 1 }]]), {
+			type: 'node',
+			total: 99,
+			cntStatus: 'ok',
+		})
+
+		const lines = parse(
+			await (await fetch(`${await listen(a)}/nodes`)).text(),
+		)
+
+		expect(lines[0]).toEqual({ type: 'meta', total: 1, cntStatus: 'ok' })
+	})
+
 	it('answers with a JSON error when it fails before sending anything', async () => {
 		const { a, errors } = listApp(new Map(), {
 			bad: {
