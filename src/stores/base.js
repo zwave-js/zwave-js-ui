@@ -126,6 +126,7 @@ const useBaseStore = defineStore('base', {
 			hassDiscovery: false,
 			discoveryPrefix: 'homeassistant',
 			useLocationAsSuggestedArea: false,
+			discoveryUseNodeId: false,
 			ccConfigEnabledByDefault: false,
 			logEnabled: false,
 			logLevel: 'debug',

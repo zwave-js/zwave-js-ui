@@ -140,6 +140,34 @@ describe('#Gateway', () => {
 		})
 	})
 
+	describe('#_getDiscoveryTopic()', () => {
+		const node = { id: 5, name: 'Fenêtre', loc: 'Cuisine' } as ZUINode
+		const hassDevice = { type: 'switch', object_id: 'switch' } as any
+
+		it('uses location and name by default', () => {
+			expect(
+				gw['_getDiscoveryTopic'](hassDevice, node, 'Cuisine-Fenêtre'),
+			).to.equal('switch/Cuisine-Fenêtre/switch/config')
+		})
+
+		it('uses the node id when discoveryUseNodeId is enabled', () => {
+			const gwNodeId = new Gateway(
+				{ type: 0, discoveryUseNodeId: true },
+				null as any,
+				null as any,
+			)
+
+			expect(
+				gwNodeId['_getDiscoveryTopic'](
+					hassDevice,
+					node,
+					'Cuisine-Fenêtre',
+				),
+			).to.equal('switch/nodeID_5/switch/config')
+			closeWatchers()
+		})
+	})
+
 	describe('#discoverValue() Configuration CC', () => {
 		const vId = '112-0-3'
 		const configValue = {

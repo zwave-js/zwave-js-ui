@@ -189,6 +189,7 @@ export type GatewayConfig = {
 	hassDiscovery?: boolean
 	discoveryPrefix?: string
 	useLocationAsSuggestedArea?: boolean
+	discoveryUseNodeId?: boolean
 	ccConfigEnabledByDefault?: boolean
 	logEnabled?: boolean
 	logLevel?: LogLevel
@@ -1004,6 +1005,7 @@ export default class Gateway {
 
 					const discoveryTopic = this._getDiscoveryTopic(
 						hassDevice,
+						node,
 						nodeName,
 					)
 					hassDevice.discoveryTopic = discoveryTopic
@@ -1875,7 +1877,7 @@ export default class Gateway {
 				'_' +
 				utils.sanitizeTopic(valueId.id, true)
 
-			const discoveryTopic = this._getDiscoveryTopic(cfg, nodeName)
+			const discoveryTopic = this._getDiscoveryTopic(cfg, node, nodeName)
 
 			cfg.discoveryTopic = discoveryTopic
 			cfg.values = cfg.values || []
@@ -2608,11 +2610,14 @@ export default class Gateway {
 	 */
 	private _getDiscoveryTopic(
 		hassDevice: HassDevice,
+		node: ZUINode,
 		nodeName: string,
 	): string {
-		return `${hassDevice.type}/${utils.sanitizeTopic(nodeName, true)}/${
-			hassDevice.object_id
-		}/config`
+		// node names can hold chars HA rejects in discovery topics, node ids can't
+		const topicNode = this.config.discoveryUseNodeId
+			? NODE_PREFIX + node.id
+			: utils.sanitizeTopic(nodeName, true)
+		return `${hassDevice.type}/${topicNode}/${hassDevice.object_id}/config`
 	}
 
 	/**

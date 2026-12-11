@@ -2140,6 +2140,19 @@
 										v-if="newGateway.hassDiscovery"
 									>
 										<v-switch
+											label="Use node ID in discovery topics"
+											hint="Use the node ID (nodeID_N) instead of location and name in discovery topics. Fixes names with accents or other characters Home Assistant rejects. After changing it, Rediscover nodes (and Store stored devices again)"
+											v-model="
+												newGateway.discoveryUseNodeId
+											"
+											persistent-hint
+										></v-switch>
+									</v-col>
+									<v-col
+										cols="6"
+										v-if="newGateway.hassDiscovery"
+									>
+										<v-switch
 											label="Enable Configuration CC entities"
 											hint="Enable Configuration CC entities by default. Home Assistant applies this only to newly added entities. Can be overridden per value in Gateway values"
 											v-model="
