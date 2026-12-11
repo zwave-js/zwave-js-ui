@@ -792,6 +792,7 @@ describe('#ZwaveClient', () => {
 			}
 			await client.driverFunction('return 0')
 			const cached = client.cacheSnippets
+			expect(cached.length).toBe(MAX_CACHED_SNIPPETS)
 			expect(cached[cached.length - 1]).to.deep.equal({
 				name: `CACHED_${MAX_CACHED_SNIPPETS + 1}`,
 				content: 'return 0',
