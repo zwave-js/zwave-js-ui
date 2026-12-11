@@ -168,7 +168,12 @@ import {
 	lte as semverLte,
 } from 'semver'
 import { PkgFsBindings } from './PkgFsBindings.ts'
-import { regionSupportsAutoPowerlevel } from './shared.ts'
+import {
+	regionSupportsAutoPowerlevel,
+	toNodeDetail,
+	toNodeSummary,
+	type ZUINodeDetail,
+} from './shared.ts'
 import { deviceConfigPriorityDir } from './Constants.ts'
 import { createRequire } from 'node:module'
 
@@ -227,6 +232,7 @@ export const allowedApis = validateMethods([
 	'removeAllAssociations',
 	'removeNodeFromAllAssociations',
 	'getNodes',
+	'getNodesDetail',
 	'getInfo',
 	'refreshValues',
 	'refreshCCValues',
@@ -3423,10 +3429,22 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 			changedProps.id = node.id
 		}
 
+		if (isPartial) {
+			this.sendToSocket(socketEvents.nodeUpdated, changedProps, true)
+		} else {
+			this.sendNodeSummary(node)
+		}
+	}
+
+	/**
+	 * Sends the node without its detail fields (see `NODE_DETAIL_KEYS`).
+	 * `detailStale` tells clients to reload the detail they have of it.
+	 */
+	private sendNodeSummary(node: ZUINode) {
 		this.sendToSocket(
 			socketEvents.nodeUpdated,
-			changedProps ?? node,
-			isPartial,
+			{ ...toNodeSummary(node), detailStale: true },
+			false,
 		)
 	}
 
@@ -4214,7 +4232,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 
 			// Emit node update (not nodeAdded, which expects {node, result}
 			// and shows a confirmation dialog)
-			this.sendToSocket(socketEvents.nodeUpdated, virtualNode)
+			this.sendNodeSummary(virtualNode)
 
 			this._updateVirtualNodeValues(group)
 		} catch (error) {
@@ -4688,7 +4706,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 					)
 				}
 
-				this.sendToSocket(socketEvents.nodeUpdated, virtualNode)
+				this.sendNodeSummary(virtualNode)
 			} catch (error) {
 				logger.error(
 					`Error updating broadcast node ${nodeId} values: ${error.message}`,
@@ -4720,7 +4738,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 			)
 
 			this._nodes.set(NODE_ID_BROADCAST, broadcastVirtualNode)
-			this.sendToSocket(socketEvents.nodeUpdated, broadcastVirtualNode)
+			this.sendNodeSummary(broadcastVirtualNode)
 
 			this._refreshBroadcastLRNode()
 
@@ -4758,7 +4776,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 					'broadcastLR',
 				)
 				this._nodes.set(NODE_ID_BROADCAST_LR, lrNode)
-				this.sendToSocket(socketEvents.nodeUpdated, lrNode)
+				this.sendNodeSummary(lrNode)
 			} catch (error) {
 				logger.warn(`LR broadcast node not available: ${error.message}`)
 			}
@@ -4995,6 +5013,17 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 			toReturn.push(node)
 		}
 		return toReturn
+	}
+
+	/**
+	 * Get the detail fields (see `NODE_DETAIL_KEYS`) of the given nodes.
+	 * Unknown ids are skipped.
+	 */
+	getNodesDetail(nodeIds: number[]): ZUINodeDetail[] {
+		return nodeIds
+			.map((id) => this._nodes.get(id))
+			.filter(Boolean)
+			.map(toNodeDetail)
 	}
 
 	/**
@@ -7459,7 +7488,9 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 		// the driver is ready so this node has been added on fly
 		if (this.driverReady) {
 			node = this._createNode(nodeId)
-			this.sendToSocket(socketEvents.nodeFound, { node })
+			this.sendToSocket(socketEvents.nodeFound, {
+				node: toNodeSummary(node),
+			})
 			// track until `node added` clears it; cleaned up on inclusion failure
 			this._pendingInclusionNodeIds.add(nodeId)
 		} else {
@@ -7506,7 +7537,10 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 				}
 			}
 
-			this.sendToSocket(socketEvents.nodeAdded, { node, result })
+			this.sendToSocket(socketEvents.nodeAdded, {
+				node: toNodeSummary(node),
+				result,
+			})
 
 			// Update broadcast nodes with new capabilities
 			this._refreshBroadcastLRNode()
@@ -8865,7 +8899,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 				name: node.name,
 				loc: node.loc,
 			})
-			this.sendToSocket(socketEvents.nodeRemoved, node)
+			this.sendToSocket(socketEvents.nodeRemoved, toNodeSummary(node))
 		}
 
 		if (!this.isReplacing && this.storeNodes[nodeid]) {

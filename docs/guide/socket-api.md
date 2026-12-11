@@ -89,7 +89,7 @@ These events are always delivered directly to the requesting socket and do not r
 
 ## Loading the node list
 
-`GET /api/nodes` returns the full node list as [NDJSON](https://github.com/ndjson/ndjson-spec), one JSON object per line, sent as it is produced:
+`GET /api/nodes` returns the node list as [NDJSON](https://github.com/ndjson/ndjson-spec), one JSON object per line, sent as it is produced:
 
 ```json
 {"type":"meta","total":42,"info":{...},"cntStatus":"...","error":null,"inclusionState":0,"debugCaptureActive":false}
@@ -98,13 +98,29 @@ These events are always delivered directly to the requesting socket and do not r
 {"type":"end"}
 ```
 
+Each node is a **summary**: everything but its detail fields, `values`, `deviceConfig`, `hassDevices`, `eventsQueue`, `bgRSSIPoints`, `groups`, `schedule`, `userCodes` and `accessControl`. Add `?full=1` to get whole nodes instead.
+
 Send `Accept: application/x-ndjson`: without it the request can be answered with the UI page. The `meta` line comes first (its `error` is the controller error, not a failed load) and `total` is the most nodes to expect (a node removed while the list streams is left out): the `end` line, not the count, tells the list is complete. The controller comes first, virtual nodes last. If authentication is enabled, send the JWT in the `Authorization: Bearer <token>` header.
 
 The response is NDJSON only when its `Content-Type` is `application/x-ndjson`. Errors found before the first line (auth, rate limit, server error) come back as a JSON body instead, with HTTP status 200, like `{"success":false,"message":"...","code":3}`. An error after the first line closes the connection without the `end` line, so a response without `end` was cut short: load it again.
 
 Subscribe to the channels you need **before** requesting the list, so no change is missed while it downloads. Node events can arrive before the node's line: apply them again after it.
 
-The `INITED` socket event, which returns the same state through its acknowledgement callback, still works but is **deprecated**: on large networks its single large message can take longer than the Socket.IO transport upgrade allows on slow links.
+### Node detail
+
+Load the detail fields of the nodes you need with the `getNodesDetail` API:
+
+```js
+const { result } = await socket.emitWithAck("ZWAVE_API", {
+  api: "getNodesDetail",
+  args: [[2, 5]],
+});
+// [{ id: 2, values: {...}, groups: [...], ... }, { id: 5, ... }]
+```
+
+Unknown ids are left out of the result. `NODE_UPDATED` events that carry a whole node send its summary with `detailStale: true`: load the detail again if you keep it. Value and node events change the detail you loaded; drop the ones that arrive while a `getNodesDetail` call is running, its reply already holds them.
+
+The `INITED` socket event, which returns the full state with whole nodes through its acknowledgement callback, still works but is **deprecated**: on large networks its single large message can take longer than the Socket.IO transport upgrade allows on slow links.
 
 ## Example: minimal external client
 

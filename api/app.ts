@@ -79,6 +79,7 @@ import ZnifferManager from './lib/ZnifferManager.ts'
 import { getAllNamedScaleGroups, getAllSensors } from '@zwave-js/core'
 import debugManager from './lib/DebugManager.ts'
 import { compressionFilter, sendNodeList } from './lib/NodesStream.ts'
+import { toNodeSummary } from './lib/shared.ts'
 import {
 	getImportedNodeLocation,
 	normalizeImportedNodesConfig,
@@ -1626,10 +1627,16 @@ app.post(
 	},
 )
 
-// node list as NDJSON, streamed so the UI can render it while it loads
+// node list as NDJSON, streamed so the UI can render it while it loads.
+// Node summaries by default, `?full=1` for whole nodes (export)
 app.get('/api/nodes', nodesLimiter, isAuthenticated, async function (req, res) {
-	await sendNodeList(res, gw?.zwave?.nodes, currentStateMeta(), (error) =>
-		logger.error('Error while streaming nodes', error),
+	const full = req.query.full === '1'
+	await sendNodeList(
+		res,
+		gw?.zwave?.nodes,
+		currentStateMeta(),
+		(error) => logger.error('Error while streaming nodes', error),
+		full ? undefined : toNodeSummary,
 	)
 })
 

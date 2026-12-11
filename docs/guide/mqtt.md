@@ -857,6 +857,32 @@ Payload:
 
 </details>
 
+#### `getNodesDetail`
+
+```ts
+getNodesDetail(nodeIds: number[]): ZUINodeDetail[];
+```
+
+Get the detail fields (see `NODE_DETAIL_KEYS`) of the given nodes.
+Unknown ids are skipped.
+
+<details>
+<summary>Mqtt usage</summary>
+
+Topic: `zwave/_CLIENTS/ZWAVE_GATEWAY-<mqtt_name>/api/getNodesDetail/set`
+
+Payload:
+
+```json
+{
+	"args": [
+		nodeIds
+	]
+}
+```
+
+</details>
+
 #### `getInfo`
 
 ```ts

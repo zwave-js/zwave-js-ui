@@ -111,7 +111,8 @@ export async function streamNodes(
 }
 
 /**
- * Answers a node list request with `nodes` streamed in load order. A failure
+ * Answers a node list request with `nodes` streamed in load order, each one
+ * written as `toLine` returns it. A failure
  * before anything was sent answers with a JSON error; after that the
  * connection is cut, so the client sees a list with no `end` line.
  */
@@ -120,10 +121,14 @@ export async function sendNodeList<T extends StreamedNode>(
 	nodes: Map<number, T> | undefined,
 	meta: Record<string, unknown>,
 	onError: (error: Error) => void,
+	toLine: (node: T) => unknown = (node) => node,
 ): Promise<void> {
 	const ids = sortNodesForLoad([...(nodes?.values() ?? [])]).map((n) => n.id)
 	try {
-		await streamNodes(res, meta, ids, (id) => nodes.get(id))
+		await streamNodes(res, meta, ids, (id) => {
+			const node = nodes.get(id)
+			return node && toLine(node)
+		})
 	} catch (error) {
 		onError(error)
 		if (res.headersSent) {
