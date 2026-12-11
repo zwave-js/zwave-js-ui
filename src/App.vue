@@ -399,6 +399,7 @@ import logger from './lib/logger'
 import {
 	socketEvents,
 	inboundEvents as socketActions,
+	SOCKET_AUTH_ERROR,
 } from '@server/lib/SocketEvents'
 import { getEnumMemberName } from '@zwave-js/shared'
 import { FirmwareUpdateStatus } from '@zwave-js/cc'
@@ -1392,10 +1393,7 @@ export default {
 				'znifferState',
 			])
 
-			let authErrors = 0
-
 			this.socket.on('connect', () => {
-				authErrors = 0
 				this.updateStatus('Connected', 'success')
 				log.info('Socket connected')
 
@@ -1424,17 +1422,19 @@ export default {
 
 			this.socket.on('connect_error', (err) => {
 				log.warn('Socket connect error', err.message)
-				// Matches the error thrown by server auth middleware
-				// in api/app.ts socketManager.authMiddleware
-				if (err.message === 'Authentication error') {
-					authErrors++
-					// Only logout after 3 consecutive auth failures
-					// to avoid logging out on transient issues
-					if (authErrors >= 3) {
-						this.socket.disconnect()
+				// The client never retries a middleware rejection, so the first one is final
+				if (err.message === SOCKET_AUTH_ERROR) {
+					if (this.auth) {
+						log.warn('Socket rejected by server auth, logging out')
 						this.logout()
-						return
+					} else {
+						// logout() only redirects when this.auth is set: re-check it first
+						log.warn(
+							'Socket rejected by server auth, re-checking auth',
+						)
+						this.checkAuth()
 					}
+					return
 				}
 				this.updateStatus('Reconnecting', 'warning')
 			})

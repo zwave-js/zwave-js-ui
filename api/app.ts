@@ -49,6 +49,7 @@ import {
 	ALL_CHANNELS,
 	channelMap,
 	inboundEvents,
+	SOCKET_AUTH_ERROR,
 	socketEvents,
 } from './lib/SocketEvents.ts'
 import * as utils from './lib/utils.ts'
@@ -241,12 +242,18 @@ socketManager.authMiddleware = function (
 		const token = (socket.handshake.auth?.token ||
 			socket.handshake.query.token) as string
 		jwt.verify(token, sessionSecret, function (err, decoded: User) {
-			if (err) return next(new Error('Authentication error'))
+			if (err) {
+				logger.debug(
+					`Socket authentication failed: ${err.name}: ${err.message}`,
+				)
+				return next(new Error(SOCKET_AUTH_ERROR))
+			}
 			socket.user = decoded
 			next()
 		})
 	} else {
-		next(new Error('Authentication error'))
+		logger.debug('Socket authentication failed: no token')
+		next(new Error(SOCKET_AUTH_ERROR))
 	}
 }
 
