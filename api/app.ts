@@ -242,11 +242,17 @@ socketManager.authMiddleware = function (
 		const token = (socket.handshake.auth?.token ||
 			socket.handshake.query.token) as string
 		jwt.verify(token, sessionSecret, function (err, decoded: User) {
-			if (err) return next(new Error(SOCKET_AUTH_ERROR))
+			if (err) {
+				logger.debug(
+					`Socket authentication failed: ${err.name}: ${err.message}`,
+				)
+				return next(new Error(SOCKET_AUTH_ERROR))
+			}
 			socket.user = decoded
 			next()
 		})
 	} else {
+		logger.debug('Socket authentication failed: no token')
 		next(new Error(SOCKET_AUTH_ERROR))
 	}
 }

@@ -1422,12 +1422,16 @@ export default {
 
 			this.socket.on('connect_error', (err) => {
 				log.warn('Socket connect error', err.message)
-				// The client does not retry a middleware rejection
+				// The client never retries a middleware rejection, so the first one is final
 				if (err.message === SOCKET_AUTH_ERROR) {
-					// If auth was off at load, re-check so logout redirects
 					if (this.auth) {
+						log.warn('Socket rejected by server auth, logging out')
 						this.logout()
 					} else {
+						// logout() only redirects when this.auth is set: re-check it first
+						log.warn(
+							'Socket rejected by server auth, re-checking auth',
+						)
 						this.checkAuth()
 					}
 					return
