@@ -668,26 +668,8 @@ export default class Gateway {
 	rediscoverNode(nodeID: number): void {
 		const node = this._zwave.nodes.get(nodeID)
 		if (node && !node.virtual) {
-			// clear configs whose topic moved (rename or topic setting) before
-			// republishing, or HA drops the new config as a duplicate unique_id
-			if (
-				this.mqttEnabled &&
-				this.config.hassDiscovery &&
-				!this.config.manualDiscovery
-			) {
-				for (const d of Object.values(node.hassDevices || {})) {
-					if (
-						d.discoveryTopic &&
-						d.discoveryTopic !== this._getDiscoveryTopic(d, node)
-					) {
-						this._mqtt.publishEmpty(
-							d.discoveryTopic,
-							{ qos: 0, retain: true },
-							this.config.discoveryPrefix,
-						)
-					}
-				}
-			}
+			// before republishing, or HA drops the new config as a duplicate unique_id
+			this._clearMovedDiscoveryTopics(node)
 
 			// delete all discovered values
 			this._onNodeRemoved(node)
@@ -2630,15 +2612,52 @@ export default class Gateway {
 	 * The node part is `nodeID_<id>` when `useNodeIdInDiscoveryTopic` is set,
 	 * otherwise the node's `<location>-<name>`
 	 */
-	private _getDiscoveryTopic(hassDevice: HassDevice, node: ZUINode): string {
+	private _getDiscoveryTopic(
+		hassDevice: HassDevice,
+		node: ZUINode,
+		useNodeId = !!this.config.useNodeIdInDiscoveryTopic,
+	): string {
 		// node names can hold chars HA rejects in discovery topics, node ids can't
-		const topicNode = this.config.useNodeIdInDiscoveryTopic
+		const topicNode = useNodeId
 			? NODE_PREFIX + node.id
 			: utils.sanitizeTopic(
 					this._getNodeName(node, this.config.ignoreLoc),
 					true,
 				)
 		return `${hassDevice.type}/${topicNode}/${hassDevice.object_id}/config`
+	}
+
+	/**
+	 * Clear retained discovery configs on topics the node no longer uses: the
+	 * stored one (moved by a rename) and the one the other topic mode builds
+	 * (toggling the setting restarts the gateway, so no stored topic is left)
+	 */
+	private _clearMovedDiscoveryTopics(node: ZUINode): void {
+		if (
+			!this.mqttEnabled ||
+			!this.config.hassDiscovery ||
+			this.config.manualDiscovery
+		) {
+			return
+		}
+
+		const useNodeId = !!this.config.useNodeIdInDiscoveryTopic
+		for (const d of Object.values(node.hassDevices || {})) {
+			const current = this._getDiscoveryTopic(d, node, useNodeId)
+			const stale = new Set([
+				d.discoveryTopic,
+				this._getDiscoveryTopic(d, node, !useNodeId),
+			])
+			for (const topic of stale) {
+				if (topic && topic !== current) {
+					this._mqtt.publishEmpty(
+						topic,
+						{ qos: 0, retain: true },
+						this.config.discoveryPrefix,
+					)
+				}
+			}
+		}
 	}
 
 	/**

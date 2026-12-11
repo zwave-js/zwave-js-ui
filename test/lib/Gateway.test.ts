@@ -332,10 +332,16 @@ describe('#Gateway', () => {
 	})
 
 	describe('#rediscoverNode()', () => {
-		const rediscover = (config: Record<string, any>, oldTopic: string) => {
+		const nameTopic = 'switch/Cuisine-Fenêtre/switch/config'
+		const idTopic = 'switch/nodeID_5/switch/config'
+		const rediscover = (
+			config: Record<string, any>,
+			discoveryTopic?: string,
+			mqttDisabled = false,
+		) => {
 			const order: string[] = []
 			const mqtt = {
-				disabled: false,
+				disabled: mqttDisabled,
 				publish: vi.fn(),
 				publishEmpty: vi.fn(() => order.push('clear')),
 			}
@@ -349,7 +355,7 @@ describe('#Gateway', () => {
 					switch_switch: {
 						type: 'switch',
 						object_id: 'switch',
-						discoveryTopic: oldTopic,
+						discoveryTopic,
 					},
 				},
 			}
@@ -358,7 +364,6 @@ describe('#Gateway', () => {
 					type: 1,
 					hassDiscovery: true,
 					discoveryPrefix: 'homeassistant',
-					useNodeIdInDiscoveryTopic: true,
 					...config,
 				},
 				{
@@ -374,33 +379,52 @@ describe('#Gateway', () => {
 			gateway.rediscoverNode(5)
 			return { publishEmpty: mqtt.publishEmpty, order }
 		}
-		const oldTopic = 'switch/Cuisine-Fenêtre/switch/config'
+		const cleared = (publishEmpty: ReturnType<typeof vi.fn>) =>
+			publishEmpty.mock.calls.map((c) => c[0])
 
-		it('clears a moved topic before publishing the new config', () => {
-			const { publishEmpty, order } = rediscover({}, oldTopic)
-			expect(publishEmpty).toHaveBeenCalledTimes(1)
-			expect(publishEmpty).toHaveBeenCalledWith(
-				oldTopic,
+		it('clears the other mode topic after the setting was toggled', () => {
+			// after the restart the stored topic is already the new one
+			const toId = rediscover(
+				{ useNodeIdInDiscoveryTopic: true },
+				idTopic,
+			)
+			expect(cleared(toId.publishEmpty)).to.deep.equal([nameTopic])
+			expect(toId.publishEmpty).toHaveBeenCalledWith(
+				nameTopic,
 				{ qos: 0, retain: true },
 				'homeassistant',
 			)
-			expect(order).to.deep.equal(['clear', 'publish'])
+
+			const toName = rediscover({}, nameTopic)
+			expect(cleared(toName.publishEmpty)).to.deep.equal([idTopic])
 		})
 
-		it('keeps the config when the topic did not move', () => {
-			const { publishEmpty } = rediscover(
+		it('clears a topic moved by a rename before publishing', () => {
+			const { publishEmpty, order } = rediscover(
 				{},
-				'switch/nodeID_5/switch/config',
+				'switch/Cuisine-Old/switch/config',
 			)
-			expect(publishEmpty).not.toHaveBeenCalled()
+			expect(cleared(publishEmpty)).to.deep.equal([
+				'switch/Cuisine-Old/switch/config',
+				idTopic,
+			])
+			expect(order).to.deep.equal(['clear', 'clear', 'publish'])
 		})
 
-		it('clears nothing with manual discovery or discovery off', () => {
+		it('skips a device without a stored topic', () => {
+			const { publishEmpty } = rediscover({}, undefined)
+			expect(cleared(publishEmpty)).to.deep.equal([idTopic])
+		})
+
+		it('clears nothing with manual discovery, discovery or MQTT off', () => {
 			expect(
-				rediscover({ manualDiscovery: true }, oldTopic).publishEmpty,
+				rediscover({ manualDiscovery: true }, nameTopic).publishEmpty,
 			).not.toHaveBeenCalled()
 			expect(
-				rediscover({ hassDiscovery: false }, oldTopic).publishEmpty,
+				rediscover({ hassDiscovery: false }, nameTopic).publishEmpty,
+			).not.toHaveBeenCalled()
+			expect(
+				rediscover({}, nameTopic, true).publishEmpty,
 			).not.toHaveBeenCalled()
 		})
 	})
