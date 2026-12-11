@@ -204,7 +204,8 @@ describe('base store: streamed node list', () => {
 	})
 
 	it('on reload updates nodes in place and drops the ones the server no longer has', async () => {
-		store.updateNode(node(1))
+		// cleared on the server while this client was away
+		store.updateNode(node(1, { firmwareUpdate: { progress: 50 } }))
 		store.updateNode(node(2))
 		const kept = store.getNode(1)
 
@@ -224,6 +225,7 @@ describe('base store: streamed node list', () => {
 		expect(store.nodes.map((n) => n.id)).toEqual([1, 3])
 		expect(store.getNode(1)).toBe(kept)
 		expect(kept.name).toBe('renamed')
+		expect(kept).not.toHaveProperty('firmwareUpdate')
 	})
 
 	it('keeps what arrived and throws when the stream ends early', async () => {

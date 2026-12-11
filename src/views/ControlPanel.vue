@@ -44,16 +44,23 @@
 				</v-row>
 			</v-expand-transition>
 			<v-progress-linear
-				v-if="nodesLoad.state === 'loading' && nodesLoad.total"
+				v-if="
+					['loading', 'error'].includes(nodesLoad.state) &&
+					nodesLoad.total
+				"
 				:model-value="(nodesLoad.received / nodesLoad.total) * 100"
-				color="primary"
+				:color="nodesLoad.state === 'error' ? 'error' : 'primary'"
 				height="20"
 				rounded
 				class="mb-2"
 			>
 				<small>
-					Loading nodes {{ nodesLoad.received }} /
-					{{ nodesLoad.total }}
+					{{
+						nodesLoad.state === 'error'
+							? 'Node list incomplete, retrying:'
+							: 'Loading nodes'
+					}}
+					{{ nodesLoad.received }} / {{ nodesLoad.total }}
 				</small>
 			</v-progress-linear>
 			<nodes-table

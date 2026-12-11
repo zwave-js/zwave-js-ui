@@ -362,6 +362,14 @@ const useBaseStore = defineStore('base', {
 		/** Applies streamed nodes, then the events kept for each of them */
 		upsertNodes(nodes, session) {
 			for (const node of nodes) {
+				// the streamed node replaces the old copy: JSON leaves out
+				// the fields the server cleared meanwhile
+				const old = this.getNode(node.id)
+				if (old) {
+					for (const key of Object.keys(old)) {
+						if (!(key in node)) delete old[key]
+					}
+				}
 				this.updateNode(node)
 				this.replayNodeEvents(session.takeReplays(node.id))
 			}

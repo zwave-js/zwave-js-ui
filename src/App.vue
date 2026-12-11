@@ -411,6 +411,9 @@ import InstancesMixin from './mixins/InstancesMixin.js'
 import Logo from '@/components/Logo.vue'
 
 let socketQueue = []
+/** Bumped by each node reload, and by stopping them: older runs give up */
+let nodesReloadRun = 0
+let nodesRetryTimer
 
 const log = logger.get('App')
 
@@ -1338,8 +1341,8 @@ export default {
 			this.debugCaptureActive = data.debugCaptureActive
 		},
 		async reloadNodes(attempt = 0) {
-			clearTimeout(this.nodesRetryTimer)
-			const run = (this.nodesReloadRun = (this.nodesReloadRun ?? 0) + 1)
+			clearTimeout(nodesRetryTimer)
+			const run = ++nodesReloadRun
 			try {
 				// events sent while the list streams must reach this socket
 				await this.socket
@@ -1350,6 +1353,7 @@ export default {
 			} catch (error) {
 				log.warn('Node channels subscription not confirmed', error)
 			}
+			if (run !== nodesReloadRun) return
 
 			try {
 				await this.loadNodes({ onMeta: this.onStateMeta.bind(this) })
@@ -1360,7 +1364,7 @@ export default {
 				}
 				log.error('Error while loading nodes', error)
 				// a newer reload owns the retries
-				if (run !== this.nodesReloadRun) return
+				if (run !== nodesReloadRun) return
 				if (attempt === 0) {
 					this.showSnackbar(
 						`Error while loading nodes: ${error.message}. Retrying...`,
@@ -1369,14 +1373,15 @@ export default {
 				}
 				// on reconnect the connect handler loads them again
 				if (!this.socket?.connected) return
-				this.nodesRetryTimer = setTimeout(
+				nodesRetryTimer = setTimeout(
 					() => this.reloadNodes(attempt + 1),
 					Math.min(NODES_RETRY_MAX_MS, 1000 * 2 ** attempt),
 				)
 			}
 		},
 		stopNodesLoad() {
-			clearTimeout(this.nodesRetryTimer)
+			nodesReloadRun++
+			clearTimeout(nodesRetryTimer)
 			this.cancelNodesLoad()
 		},
 		async startSocket() {
@@ -1423,10 +1428,7 @@ export default {
 			})
 
 			this.subscribeChannels([
-				'controller',
-				'nodes',
-				'values',
-				'statistics',
+				...NODE_STATE_CHANNELS,
 				'firmware',
 				'znifferState',
 			])
@@ -1505,7 +1507,7 @@ export default {
 				this.setControllerStatus.bind(this),
 			)
 
-			// node changes go through applyNodeEvent, see loadNodes
+			// node changes go through applyNodeEvent, which holds them back while the list loads
 			const onNodeEvent =
 				(action, getId) =>
 				(data, ...args) =>

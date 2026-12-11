@@ -1,7 +1,10 @@
 import compression from 'compression'
 import type { Response } from 'express'
 import { setImmediate as nextLoop } from 'node:timers/promises'
+import { module } from './logger.ts'
 import { NDJSON_CONTENT_TYPE } from './shared.ts'
+
+const logger = module('NodesStream')
 
 /** compression's default filter, plus NDJSON which it does not know */
 export const compressionFilter: compression.CompressionFilter = (req, res) =>
@@ -36,8 +39,8 @@ export function sortNodesForLoad<T extends StreamedNode>(nodes: T[]): T[] {
 
 /**
  * Writes the node list as NDJSON: one `meta` line, one `node` line per node
- * and a final `end` line. Each node is read with `getNode` right before it is
- * written, so it is as fresh as possible; `undefined` means it was removed.
+ * and a final `end` line. `getNode` is called as each node is written;
+ * `undefined` skips a node removed meanwhile.
  */
 export async function streamNodes(
 	res: Response,
@@ -81,9 +84,15 @@ export async function streamNodes(
 	await write({ ...meta, type: 'meta', total: ids.length })
 	flush()
 
+	const start = Date.now()
 	let written = 0
 	for (const id of ids) {
-		if (closed) return
+		if (closed) {
+			logger.debug(
+				`Node list closed by the client after ${written}/${ids.length} nodes in ${Date.now() - start} ms`,
+			)
+			return
+		}
 		const node = getNode(id)
 		if (node === undefined) continue
 		await write({ type: 'node', node })

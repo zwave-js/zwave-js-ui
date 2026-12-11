@@ -704,6 +704,11 @@ function setupSocket(server: HttpServer) {
 		// Client: https://socket.io/docs/v4/client-api/#socketemiteventname-args
 		// deprecated: the UI loads nodes from GET /api/nodes
 		socket.on(inboundEvents.init, (data, cb = noop) => {
+			if (!socket.data.legacyInit) {
+				logger.warn(
+					'A client loads state with the deprecated INITED event: use GET /api/nodes',
+				)
+			}
 			socket.data.legacyInit = true
 			cb({
 				...(gw.zwave ? { nodes: gw.zwave.getNodes() } : {}),
