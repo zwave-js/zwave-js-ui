@@ -4,13 +4,21 @@ import { ProvisioningEntryStatus } from 'zwave-js'
 import ZwaveClient, { MAX_CACHED_SNIPPETS } from '../../api/lib/ZwaveClient.ts'
 import jsonStore from '../../api/lib/jsonStore.ts'
 
-// `#throttle()` only touches `throttledFunctions`, so it skips the real
-// constructor (which calls `jsonStore.get`); `#firmware updates` constructs
-// `ZwaveClient` directly with `jsonStore` mocked so instance-field callbacks exist.
+// Tests that only touch `throttledFunctions` skip the real constructor with
+// `createClient()`; tests that need instance-field callbacks run it through
+// `createConstructedClient()`, which mocks `jsonStore`.
 function createClient() {
 	const client = Object.create(ZwaveClient.prototype) as ZwaveClient
 	client['throttledFunctions'] = new Map()
 	return client
+}
+
+// the real constructor reads its stores; any empty value lets it run
+function createConstructedClient(cfg: Record<string, unknown> = {}) {
+	vi.spyOn(jsonStore, 'get').mockImplementation((entry: any) =>
+		Array.isArray(entry?.default) ? [] : {},
+	)
+	return new ZwaveClient(cfg as any, null as any)
 }
 
 describe('#ZwaveClient', () => {
@@ -208,17 +216,10 @@ describe('#ZwaveClient', () => {
 			const putSpy = vi
 				.spyOn(jsonStore, 'put')
 				.mockResolvedValue(undefined as any)
-			vi.spyOn(jsonStore, 'get').mockImplementation((entry: any) =>
-				Array.isArray(entry?.default) ? [] : {},
-			)
-
-			const client = new ZwaveClient(
-				{
-					disableAutomaticFirmwareUpdateChecks:
-						options?.disableAutomaticFirmwareUpdateChecks ?? false,
-				} as any,
-				null as any,
-			)
+			const client = createConstructedClient({
+				disableAutomaticFirmwareUpdateChecks:
+					options?.disableAutomaticFirmwareUpdateChecks ?? false,
+			})
 			client['driverInfo'] = { name: '0x12345678' } as any
 			client['storeNodes'] = {}
 			client['driverReady'] = true
@@ -744,6 +745,150 @@ describe('#ZwaveClient', () => {
 			expect(entry.status).to.equal(undefined)
 			expect(provision).toHaveBeenCalledWith(entry)
 		})
+	})
+
+	describe('#scheduled checks', () => {
+		const clients: ZwaveClient[] = []
+
+		afterEach(() => {
+			// a regressed guard would leave a real 23-25h timer armed
+			for (const client of clients) {
+				clearTimeout(client['updatesCheckTimeout'])
+				clearTimeout(client['firmwareUpdateCheckTimeout'])
+			}
+			clients.length = 0
+			vi.restoreAllMocks()
+		})
+
+		const cases = [
+			{
+				name: 'config',
+				method: '_scheduledConfigCheck',
+				check: 'checkForConfigUpdates',
+				timeout: 'updatesCheckTimeout',
+			},
+			{
+				name: 'firmware',
+				method: '_scheduledFirmwareUpdateCheck',
+				check: 'checkAllNodesFirmwareUpdates',
+				timeout: 'firmwareUpdateCheckTimeout',
+			},
+		] as const
+
+		type Outcome = 'resolves' | 'rejects'
+
+		const casesByOutcome = cases.flatMap((c) =>
+			(['resolves', 'rejects'] as const).map((outcome) => ({
+				...c,
+				outcome,
+			})),
+		)
+
+		function createScheduledClient(check: (typeof cases)[number]['check']) {
+			const client = createConstructedClient()
+			client['_driver'] = { destroy: vi.fn() } as any
+			clients.push(client)
+
+			let resolveCheck: () => void
+			let rejectCheck: (error: Error) => void
+			client[check] = () =>
+				new Promise<void>((resolve, reject) => {
+					resolveCheck = resolve
+					rejectCheck = reject
+				})
+			const finishCheck = (outcome: Outcome = 'resolves') =>
+				outcome === 'rejects'
+					? rejectCheck(new Error('check failed'))
+					: resolveCheck()
+			return { client, finishCheck }
+		}
+
+		it.each(casesByOutcome)(
+			'$name check does not arm a timer when close() runs while it is in flight ($outcome)',
+			async ({ method, check, timeout, outcome }) => {
+				const { client, finishCheck } = createScheduledClient(check)
+
+				const pending = client[method]()
+				await client.close()
+				finishCheck(outcome)
+				await pending
+
+				expect(client[timeout]).toBeFalsy()
+			},
+		)
+
+		it.each(cases)(
+			'$name check does not arm a timer when it settles while close() is still tearing down the driver',
+			async ({ method, check, timeout }) => {
+				const { client, finishCheck } = createScheduledClient(check)
+				let finishDestroy: () => void
+				client['_driver'] = {
+					destroy: () =>
+						new Promise<void>((resolve) => {
+							finishDestroy = resolve
+						}),
+				} as any
+
+				const pending = client[method]()
+				const closing = client.close()
+				// `closed` is set, `_driver` is not nulled yet
+				finishCheck()
+				await pending
+				finishDestroy()
+				await closing
+
+				expect(client[timeout]).toBeFalsy()
+			},
+		)
+
+		it.each(cases)(
+			'$name check does not arm a timer when the driver restarts while it is in flight',
+			async ({ method, check, timeout }) => {
+				const { client, finishCheck } = createScheduledClient(check)
+
+				const pending = client[method]()
+				// what restart() does, with a new driver instead of connect()
+				await client.close(true)
+				client.init()
+				client['_driver'] = { destroy: vi.fn() } as any
+				finishCheck()
+				await pending
+
+				expect(client[timeout]).toBeFalsy()
+			},
+		)
+
+		it.each(casesByOutcome)(
+			'$name check arms the next timer when it completes normally ($outcome)',
+			async ({ method, check, timeout, outcome }) => {
+				const { client, finishCheck } = createScheduledClient(check)
+
+				const pending = client[method]()
+				finishCheck(outcome)
+				await pending
+
+				expect(client[timeout]).toBeTruthy()
+			},
+		)
+
+		it.each(cases)(
+			'$name check clears the previous timer when it runs again on the same driver',
+			async ({ method, check, timeout }) => {
+				const { client, finishCheck } = createScheduledClient(check)
+
+				const first = client[method]()
+				finishCheck()
+				await first
+				const previous = client[timeout]
+
+				const clearSpy = vi.spyOn(globalThis, 'clearTimeout')
+				const second = client[method]()
+				finishCheck()
+				await second
+
+				expect(clearSpy).toHaveBeenCalledWith(previous)
+			},
+		)
 	})
 
 	describe('#driverFunction() cache', () => {

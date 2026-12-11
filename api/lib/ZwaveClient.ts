@@ -9625,10 +9625,19 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	 *
 	 */
 	private async _scheduledConfigCheck() {
+		const driver = this._driver
 		try {
 			await this.checkForConfigUpdates()
 		} catch (error) {
 			logger.warn(`Scheduled update check has failed: ${error.message}`)
+		}
+
+		// client closed or driver restarted while the check was running
+		if (this.closed || this._driver !== driver) {
+			logger.debug(
+				'Scheduled update check not rescheduled: client closed or driver restarted',
+			)
+			return
 		}
 
 		const nextUpdate = new Date()
@@ -9638,6 +9647,8 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 
 		logger.info(`Next update scheduled for: ${nextUpdate}`)
 
+		// driver ready can re-fire on the same driver
+		clearTimeout(this.updatesCheckTimeout)
 		this.updatesCheckTimeout = setTimeout(
 			this._scheduledConfigCheck.bind(this),
 			waitMillis > 0 ? waitMillis : 1000,
@@ -9651,12 +9662,21 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 			return
 		}
 
+		const driver = this._driver
 		try {
 			await this.checkAllNodesFirmwareUpdates()
 		} catch (error) {
 			logger.warn(
 				`Scheduled firmware update check has failed: ${error.message}`,
 			)
+		}
+
+		// client closed or driver restarted while the check was running
+		if (this.closed || this._driver !== driver) {
+			logger.debug(
+				'Scheduled firmware update check not rescheduled: client closed or driver restarted',
+			)
+			return
 		}
 
 		// Schedule next check for a random delay between 23 and 25 hours to avoid thundering herd problem
@@ -9670,6 +9690,8 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 			`Next firmware update check scheduled for: ${nextCheckTime}`,
 		)
 
+		// all nodes ready can re-fire on the same driver
+		clearTimeout(this.firmwareUpdateCheckTimeout)
 		this.firmwareUpdateCheckTimeout = setTimeout(
 			this._scheduledFirmwareUpdateCheck.bind(this),
 			waitMillis,
