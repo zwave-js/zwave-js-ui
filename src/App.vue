@@ -1421,15 +1421,17 @@ export default {
 
 			this.socket.on('connect_error', (err) => {
 				log.warn('Socket connect error', err.message)
-				// Matches the error thrown by server auth middleware
-				// in api/app.ts socketManager.authMiddleware
-				// The client does not retry after a middleware rejection
-				// (socket.active is false), so log out right away
+				// Thrown by socketManager.authMiddleware in api/app.ts
 				if (
 					err.message === 'Authentication error' &&
 					!this.socket.active
 				) {
-					this.logout()
+					// Not retried; if auth was off at load, re-check so logout redirects
+					if (this.auth) {
+						this.logout()
+					} else {
+						this.checkAuth()
+					}
 					return
 				}
 				this.updateStatus('Reconnecting', 'warning')
