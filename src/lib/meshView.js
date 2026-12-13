@@ -560,6 +560,29 @@ export function meshHealth(nodes) {
 }
 
 /**
+ * The neighbor lines the graph draws: one { a, b } (a < b) per pair of nodes
+ * where one lists the other. A one-way entry (the other side's table is known
+ * and doesn't list it back) is left out: meshHealth reports it in `oneWay`
+ * and it gets its own dotted line.
+ */
+export function neighborPairs(nodes) {
+	const byId = new Map(nodes.map((n) => [n.id, n]))
+	const pairs = new Map()
+	for (const n of nodes) {
+		for (const nb of n.neighbors ?? []) {
+			const other = byId.get(nb)
+			if (!other || nb === n.id) continue
+			if (other.neighbors?.length && !other.neighbors.includes(n.id)) {
+				continue
+			}
+			const [a, b] = n.id < nb ? [n.id, nb] : [nb, n.id]
+			pairs.set(`${a}-${b}`, { a, b })
+		}
+	}
+	return [...pairs.values()]
+}
+
+/**
  * The part of `health` (from meshHealth) a floorplan map shows: flagged
  * nodes drawn on it (`nodeIds`), weak hops on the route lines it draws
  * (`links` from mapView), and one-way neighbor entries between nodes drawn on

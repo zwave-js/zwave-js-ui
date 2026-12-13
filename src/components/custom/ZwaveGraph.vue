@@ -83,6 +83,13 @@
 								label="Show priority routes"
 								:disabled="selectedNodes.length === 0"
 							></v-checkbox>
+
+							<v-checkbox
+								v-model="showNeighbors"
+								label="Show neighbors"
+								hint="Lines between nodes that list each other, from the neighbor tables. Useful when the controller doesn't report routes."
+								persistent-hint
+							></v-checkbox>
 						</v-col>
 					</v-row>
 				</v-expansion-panel-text>
@@ -110,7 +117,12 @@
 				v-resize="onResize"
 			>
 				<!-- top left: vis-network's buttons take the bottom corners -->
-				<mesh-legend mode="graph" below class="graph-legend" />
+				<mesh-legend
+					mode="graph"
+					:neighbors="showNeighbors"
+					below
+					class="graph-legend"
+				/>
 				<div
 					:style="{
 						height: containerHeight + 'px',
@@ -276,6 +288,7 @@ import {
 	hopLevel,
 	labelOf,
 	meshHealth,
+	neighborPairs,
 	rateColor,
 	rssiLabel,
 	toRssi,
@@ -378,6 +391,9 @@ export default {
 			selectedNodes: [],
 			showReturnRoutes: true,
 			showApplicationRoutes: true,
+			showNeighbors: useBaseStore().getPreference('meshGraph', {
+				showNeighbors: false,
+			}).showNeighbors,
 			menuX: 0,
 			menuY: 0,
 			showMenu: false,
@@ -446,6 +462,17 @@ export default {
 				})
 
 				edges.update(edgesToUpdate)
+			}
+		},
+		showNeighbors(v) {
+			useBaseStore().savePreferences({
+				meshGraph: { showNeighbors: v },
+			})
+			if (this.network && !this.loading) {
+				this.syncNeighbors()
+				this.handleSelectNode({ nodes: this.selectedNodes }, true)
+				// neighbor lines take part in the layout
+				this.stabilizeGraph()
 			}
 		},
 	},
@@ -531,7 +558,7 @@ export default {
 				const allOtherEdges = {} // edgeId => [edge, ...]
 
 				edges.forEach((e) => {
-					if (e.oneWay) return
+					if (e.oneWay || e.neighbor) return
 					if (e.routeOf === node.id) {
 						const key = `${e.from}-${e.to}-${e.routeKind}`
 						if (!oldEdgesByKey[key]) {
@@ -864,7 +891,7 @@ export default {
 
 			// DataSet: https://visjs.github.io/vis-data/data/dataset.html
 			edges.forEach((e) => {
-				if (e.oneWay) {
+				if (e.oneWay || e.neighbor) {
 					const hidden = this.oneWayHidden(e, selectedNodes)
 					if (hidden !== e.hidden)
 						edgesToUpdate.push({ id: e.id, hidden })
@@ -939,7 +966,8 @@ export default {
 		},
 		/**
 		 * Redraws what meshHealth judges across nodes: node borders and
-		 * one-way lines. Weak hops are judged per edge in parseRouteStats.
+		 * one-way lines, and the neighbor lines, which change with the same
+		 * neighbor tables. Weak hops are judged per edge in parseRouteStats.
 		 */
 		applyHealth() {
 			if (!this.network) return
@@ -950,11 +978,66 @@ export default {
 					...this.healthLook(n.id, n.baseColor),
 				})),
 			)
+			// both run: no short-circuit
+			const oneWayChanged = this.syncOneWay()
+			const neighborsChanged = this.syncNeighbors()
 			// a new line's far node must show, or vis drops the line, and a
 			// dropped line's far node hides again: both decided by the selection
-			if (this.syncOneWay() && this.selectedNodes.length > 0) {
+			if (
+				(oneWayChanged || neighborsChanged) &&
+				this.selectedNodes.length > 0
+			) {
 				this.handleSelectNode({ nodes: this.selectedNodes }, true)
 			}
+		},
+		/**
+		 * One gray edge per neighbor pair (neighborPairs) while "Show
+		 * neighbors" is on, none otherwise. Like one-way lines, it shows in
+		 * the overview or when it touches a selected node, but it takes part
+		 * in the layout. Returns whether any edge was added or removed.
+		 */
+		syncNeighbors() {
+			const { edges } = this.network.body.data
+			const wanted = new Map(
+				this.showNeighbors
+					? neighborPairs(this.allNodes).map((p) => [
+							`neighbor-${p.a}-${p.b}`,
+							p,
+						])
+					: [],
+			)
+			const have = edges.getIds({ filter: (e) => e.neighbor })
+			const gone = have.filter((id) => !wanted.has(id))
+			edges.remove(gone)
+			const byId = new Map(this.allNodes.map((n) => [n.id, n]))
+			const name = (id) => labelOf(byId.get(id))
+			const style = LINE_STYLES.neighbor
+			// not the selection blue on hover or select
+			const color = {
+				color: style.color,
+				highlight: style.color,
+				hover: style.color,
+				opacity: style.opacity,
+			}
+			const added = [...wanted]
+				.filter(([id]) => !have.includes(id))
+				.map(([id, p]) => {
+					const edge = {
+						id,
+						from: p.a,
+						to: p.b,
+						neighbor: true,
+						color,
+						width: style.weight,
+						physics: true,
+						font: { size: 0 },
+						title: `Neighbors: ${name(p.a)} and ${name(p.b)}`,
+					}
+					edge.hidden = this.oneWayHidden(edge, this.selectedNodes)
+					return edge
+				})
+			edges.add(added)
+			return gone.length > 0 || added.length > 0
 		},
 		/**
 		 * One dotted edge per one-way neighbor entry, kept out of the layout.
@@ -992,7 +1075,10 @@ export default {
 			edges.add(added)
 			return gone.length > 0 || added.length > 0
 		},
-		/** a one-way line shows in the overview, or when it touches a selected node */
+		/**
+		 * a one-way or neighbor line shows in the overview, or when it
+		 * touches a selected node
+		 */
 		oneWayHidden(edge, selectedNodes) {
 			return (
 				selectedNodes.length > 0 &&
