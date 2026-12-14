@@ -241,7 +241,7 @@ export function getValueHint(valueId) {
 	return [description, range].filter(Boolean).join(' ')
 }
 
-// id shows cc and endpoint, and makes values searchable by it
+// the [id] prefix shows cc and endpoint, and lets pickers search values by id
 export function getValueTitle(valueId) {
 	return `[${valueId.id}] ${valueId.label || valueId.id}`
 }
