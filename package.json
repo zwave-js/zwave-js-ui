@@ -41,6 +41,7 @@
     "dev:server": "nodemon",
     "server": "node --experimental-strip-types api/bin/www.ts",
     "fake-stick": "npx mock-server -- -c server_config.js",
+    "dev:settings": "node scripts/dev-settings.mjs",
     "start": "node --preserve-symlinks server/bin/www.js",
     "bundle": "node esbuild.js",
     "lint": "npm-run-all 'lint:*'",
