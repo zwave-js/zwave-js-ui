@@ -225,7 +225,8 @@
 									</template>
 									<template #[`item.device`]="{ item }">
 										<div
-											v-for="(name, i) in deviceNames(
+											v-for="(name, i) in deviceNameList(
+												devices,
 												item.device,
 											)"
 											:key="i"
@@ -2673,6 +2674,7 @@ export default {
 			'init',
 		]),
 		getValueTitle,
+		deviceNameList,
 		copyKeysZniffer() {
 			this.newZniffer.securityKeys = copy(this.newZwave.securityKeys)
 			this.newZniffer.securityKeysLongRange = copy(
@@ -2928,9 +2930,6 @@ export default {
 				this.editedValue = Object.assign({}, this.defaultValue)
 				this.editedIndex = -1
 			}, 300)
-		},
-		deviceNames(device) {
-			return deviceNameList(this.devices, device)
 		},
 		saveValue() {
 			if (
