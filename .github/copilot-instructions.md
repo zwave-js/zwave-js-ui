@@ -236,7 +236,7 @@ Example MCP queries:
 
 ### Prerequisites and Installation
 
--   Requires Node.js 20.19+ (check with `node --version`)
+-   Requires Node.js 24.18.1+ (check with `node --version`)
 -   Use npm for package management (bundled with Node.js)
 -   Install dependencies: `npm ci` -- takes ~60 seconds with network delays
 

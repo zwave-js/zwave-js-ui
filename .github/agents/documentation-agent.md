@@ -266,7 +266,7 @@ This guide covers different installation methods for Z-Wave JS UI.
 
 Before installing, ensure you have:
 
-- Node.js 20.19 or higher
+- Node.js 24.18.1 or higher
 - A Z-Wave USB controller
 - (Optional) MQTT broker for gateway features
 
@@ -717,7 +717,7 @@ Full documentation: [https://docs.example.com](https://docs.example.com)
 
 ## Requirements
 
-- Node.js 20.19+
+- Node.js 24.18.1+
 - npm 9+
 - (Other requirements)
 
