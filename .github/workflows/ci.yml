@@ -64,8 +64,8 @@ jobs:
           name: lint-fix
           path: fix.patch
 
-      # On 24.x the coverage step below runs the full suite, so only run the
-      # plain test step on the other matrix versions to avoid testing twice.
+      # The coverage step below runs the full suite on the lint version, so only
+      # run the plain test step on the other matrix versions to avoid testing twice.
       - name: Test
         if: matrix['node-version'] != '24.x'
         run: npm run test
