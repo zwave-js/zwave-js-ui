@@ -73,6 +73,24 @@ User-facing changes ship with their docs in the same PR. Docs live in `docs/` (D
 - The existing suite uses chai-style asserts (`expect(x).to.equal(y)`). Jest-style (`toBe`, `toEqual`) also works and is preferred for new tests.
 - Mock Z-Wave and MQTT. Test both the success and the error path.
 
+## Answering issues and discussions
+
+Before proposing any fix or answer, decide which repository the problem belongs to:
+
+- **zwave-js-ui** (this repo): the UI, the MQTT gateway, Home Assistant discovery, settings, the Socket.IO/HTTP API, and how we call the driver.
+- **zwave-js** ([the driver](https://github.com/zwave-js/zwave-js)): Command Class behaviour, interviews, wakeup/sleep handling, routing and network health, device config files, firmware updates, the serial protocol.
+
+Say which repo it belongs to and why. Don't jump straight to a fix in this repo.
+
+If the question or bug is driver-related:
+
+1. Check the answer against the driver source (`node_modules/zwave-js`, `node_modules/@zwave-js/*`, or the zwave-js repo) and the [driver docs](https://zwave-js.github.io/zwave-js/). Never answer driver behaviour from memory.
+2. Keep the reply short: only the facts from the logs and the source that support it, no long explanation of driver internals.
+3. Mention @AlCalzone (driver maintainer) to confirm.
+4. Suggest moving the issue or discussion to the zwave-js repository when it belongs there.
+
+For rare device or platform edge cases, prefer giving the user a workaround over adding code here.
+
 ## Keep these instructions current
 
 When a change makes something here wrong (a command, a path, a pattern), update this file or the folder's `AGENTS.md` in the same PR.
