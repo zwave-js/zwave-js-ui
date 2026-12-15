@@ -140,6 +140,36 @@ describe('#Gateway', () => {
 		})
 	})
 
+	describe('#_getDiscoveryTopic()', () => {
+		const node = { id: 5, name: 'Fenêtre', loc: 'Cuisine' } as ZUINode
+		const hassDevice = { type: 'switch', object_id: 'switch' } as any
+		const topic = (config: Record<string, any>, n: ZUINode = node) => {
+			const gateway = new Gateway(
+				{ type: 0, ...config },
+				null as any,
+				null as any,
+			)
+			closeWatchers()
+			return gateway['_getDiscoveryTopic'](hassDevice, n)
+		}
+
+		it('uses location and name by default', () => {
+			expect(topic({})).to.equal('switch/Cuisine-Fenêtre/switch/config')
+			expect(topic({ ignoreLoc: true })).to.equal(
+				'switch/Fenêtre/switch/config',
+			)
+			expect(topic({}, { id: 5 } as ZUINode)).to.equal(
+				'switch/nodeID_5/switch/config',
+			)
+		})
+
+		it('uses the node id when useNodeIdInDiscoveryTopic is enabled', () => {
+			expect(topic({ useNodeIdInDiscoveryTopic: true })).to.equal(
+				'switch/nodeID_5/switch/config',
+			)
+		})
+	})
+
 	describe('#discoverValue() Configuration CC', () => {
 		const vId = '112-0-3'
 		const configValue = {
@@ -155,7 +185,7 @@ describe('#Gateway', () => {
 			writeable: true,
 		} as unknown as ZUIValueId
 
-		const discover = (config: Record<string, any>) => {
+		const discoverDevice = (config: Record<string, any>) => {
 			const gateway = new Gateway(
 				{ type: 1, hassDiscovery: true, values: [], ...config },
 				{ homeHex: 'abcdef01' } as any,
@@ -180,8 +210,10 @@ describe('#Gateway', () => {
 				hassDevices: {},
 			} as unknown as ZUINode
 			gateway.discoverValue(node, vId)
-			return publish.mock.calls[0][0].discovery_payload.enabled_by_default
+			return publish.mock.calls[0][0]
 		}
+		const discover = (config: Record<string, any>) =>
+			discoverDevice(config).discovery_payload.enabled_by_default
 
 		const valueConf = (ccConfigEnableDiscovery?: boolean | null) => ({
 			values: [
@@ -209,6 +241,13 @@ describe('#Gateway', () => {
 				}),
 			).to.equal(false)
 			expect(discover(valueConf(true))).to.equal(true)
+		})
+
+		it('uses the node id in the discovery topic when enabled', () => {
+			expect(
+				discoverDevice({ useNodeIdInDiscoveryTopic: true })
+					.discoveryTopic,
+			).to.match(/^number\/nodeID_1\//)
 		})
 
 		it('follows the global setting when the per-value flag is unset', () => {
@@ -288,6 +327,139 @@ describe('#Gateway', () => {
 				'switch/dev/config',
 				{ qos: 0, retain: true },
 				'homeassistant',
+			)
+		})
+	})
+
+	describe('#rediscoverNode()', () => {
+		const nameTopic = 'switch/Cuisine-Fenêtre/switch/config'
+		const idTopic = 'switch/nodeID_5/switch/config'
+		const rediscover = (
+			config: Record<string, any>,
+			discoveryTopic?: string,
+			mqttDisabled = false,
+		) => {
+			const order: string[] = []
+			const mqtt = {
+				disabled: mqttDisabled,
+				publish: vi.fn(),
+				publishEmpty: vi.fn(() => order.push('clear')),
+			}
+			const node = {
+				id: 5,
+				name: 'Fenêtre',
+				loc: 'Cuisine',
+				deviceId: 'none',
+				values: { a: {} },
+				hassDevices: {
+					switch_switch: {
+						type: 'switch',
+						object_id: 'switch',
+						discoveryTopic,
+					},
+				},
+			}
+			const gateway = new Gateway(
+				{
+					type: 1,
+					hassDiscovery: true,
+					discoveryPrefix: 'homeassistant',
+					...config,
+				},
+				{
+					nodes: new Map([[5, node]]),
+					emitNodeUpdate: vi.fn(),
+				} as any,
+				mqtt as any,
+			)
+			closeWatchers()
+			vi.spyOn(gateway, 'discoverValue').mockImplementation(() => {
+				order.push('publish')
+			})
+			gateway.rediscoverNode(5)
+			return { publishEmpty: mqtt.publishEmpty, order }
+		}
+		const cleared = (publishEmpty: ReturnType<typeof vi.fn>) =>
+			publishEmpty.mock.calls.map((c) => c[0])
+
+		it('clears the other mode topic after the setting was toggled', () => {
+			// after the restart the stored topic is already the new one
+			const toId = rediscover(
+				{ useNodeIdInDiscoveryTopic: true },
+				idTopic,
+			)
+			expect(cleared(toId.publishEmpty)).to.deep.equal([nameTopic])
+			expect(toId.publishEmpty).toHaveBeenCalledWith(
+				nameTopic,
+				{ qos: 0, retain: true },
+				'homeassistant',
+			)
+
+			const toName = rediscover({}, nameTopic)
+			expect(cleared(toName.publishEmpty)).to.deep.equal([idTopic])
+		})
+
+		it('clears a topic moved by a rename before publishing', () => {
+			const { publishEmpty, order } = rediscover(
+				{},
+				'switch/Cuisine-Old/switch/config',
+			)
+			expect(cleared(publishEmpty)).to.deep.equal([
+				'switch/Cuisine-Old/switch/config',
+				idTopic,
+			])
+			expect(order).to.deep.equal(['clear', 'clear', 'publish'])
+		})
+
+		it('skips a device without a stored topic', () => {
+			const { publishEmpty } = rediscover({}, undefined)
+			expect(cleared(publishEmpty)).to.deep.equal([idTopic])
+		})
+
+		it('clears nothing with manual discovery, discovery or MQTT off', () => {
+			expect(
+				rediscover({ manualDiscovery: true }, nameTopic).publishEmpty,
+			).not.toHaveBeenCalled()
+			expect(
+				rediscover({ hassDiscovery: false }, nameTopic).publishEmpty,
+			).not.toHaveBeenCalled()
+			expect(
+				rediscover({}, nameTopic, true).publishEmpty,
+			).not.toHaveBeenCalled()
+		})
+	})
+
+	describe('#discoverDevice()', () => {
+		it('uses the node id in the discovery topic when enabled', () => {
+			const gateway = new Gateway(
+				{
+					type: 1,
+					hassDiscovery: true,
+					useNodeIdInDiscoveryTopic: true,
+				},
+				{ homeHex: 'abcdef01' } as any,
+				{ disabled: false, getTopic: (t: string) => t } as any,
+			)
+			closeWatchers()
+			vi.spyOn(gateway, 'publishDiscovery').mockImplementation(() => {})
+			vi.spyOn(gateway, 'setDiscoveryAvailability').mockImplementation(
+				() => {},
+			)
+			const node = {
+				id: 7,
+				name: 'Fenêtre',
+				values: {},
+				deviceClass: {},
+				hassDevices: {},
+			} as unknown as ZUINode
+			gateway.discoverDevice(node, {
+				type: 'switch',
+				object_id: 'switch',
+				discovery_payload: {},
+				values: [],
+			} as any)
+			expect(node.hassDevices.switch_switch.discoveryTopic).to.equal(
+				'switch/nodeID_7/switch/config',
 			)
 		})
 	})
