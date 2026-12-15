@@ -20,18 +20,19 @@ const splitHostChunks = {
 		while (i < buf.length) {
 			const byte = buf[i]
 			if (byte !== MessageHeaders.SOF) {
-				// ACK/NAK/CAN, or garbage that should still fail loudly
-				void controller['serialOnData'](
+				const isControl =
 					byte === MessageHeaders.ACK ||
-						byte === MessageHeaders.NAK ||
-						byte === MessageHeaders.CAN
-						? byte
-						: buf.subarray(i, i + 1),
+					byte === MessageHeaders.NAK ||
+					byte === MessageHeaders.CAN
+				// garbage is passed on as-is so the parser still fails loudly
+				void controller['serialOnData'](
+					isControl ? byte : buf.subarray(i, i + 1),
 				)
 				i++
 				continue
 			}
-			// SOF, length, <length bytes incl. checksum>
+			// Same framing as SerialAPIParser: SOF + length byte + <length> bytes
+			// (command, payload, checksum), so a frame is length + 2 bytes long.
 			if (i + 1 >= buf.length) break
 			const end = i + buf[i + 1] + 2
 			if (end > buf.length) break

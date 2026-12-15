@@ -80,7 +80,7 @@ module.exports.default = {
 						version: 8,
 						supportsV1Alarm: false,
 						notificationTypesAndEvents: {
-							6: [22, 23],
+							6: [22, 23], // window/door open, closed
 						},
 					}),
 				],

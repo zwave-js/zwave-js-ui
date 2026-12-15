@@ -1,7 +1,5 @@
 // @ts-check
-// Node 2 — a Window Covering (blinds) device, used two ways:
-//   * `npm run fake-stick`       loads ONLY this file (single-node config)
-//   * `npm run fake-stick:fleet` merges it into the full 31-node demo fleet
+// Node 2, a Window Covering (blinds) device. `fake-stick` loads only this file.
 // Pinned by the e2e workflow (.github/workflows/test-application.yml): it must
 // keep Window Covering CC parameter 3 ("Outbound Right") supported, or the
 // MQTT round-trip test (zwave/nodeID_2/106/0/targetValue/3) breaks.

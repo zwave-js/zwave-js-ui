@@ -9,7 +9,7 @@ const { ccCaps } = require('@zwave-js/testing')
 /** @type {import('zwave-js/Testing').MockServerOptions['config']} */
 module.exports.default = {
 	nodes: [
-		// PIR motion + tamper + glass break
+		// PIR motion + tamper
 		{
 			id: 13,
 			capabilities: {
@@ -28,7 +28,7 @@ module.exports.default = {
 						version: 8,
 						supportsV1Alarm: false,
 						notificationTypesAndEvents: {
-							7: [3, 8],
+							7: [3, 8], // tampering (cover removed), motion
 						},
 					}),
 					CommandClasses.Battery,
@@ -54,7 +54,7 @@ module.exports.default = {
 						version: 8,
 						supportsV1Alarm: false,
 						notificationTypesAndEvents: {
-							1: [1, 2, 3, 4],
+							1: [1, 2, 3, 4], // smoke (with location), smoke, test, replacement required
 						},
 					}),
 					CommandClasses.Battery,
@@ -80,7 +80,7 @@ module.exports.default = {
 						version: 8,
 						supportsV1Alarm: false,
 						notificationTypesAndEvents: {
-							5: [2, 3, 4],
+							5: [2, 3, 4], // leak, level dropped (with location), level dropped
 						},
 					}),
 					CommandClasses.Battery,
@@ -106,7 +106,7 @@ module.exports.default = {
 						version: 8,
 						supportsV1Alarm: false,
 						notificationTypesAndEvents: {
-							2: [1, 2, 3],
+							2: [1, 2, 3], // CO (with location), CO, test
 						},
 					}),
 					CommandClasses.Battery,

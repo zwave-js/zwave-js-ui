@@ -4,8 +4,7 @@ const { CommandClasses } = require('@zwave-js/core')
 const { ccCaps } = require('@zwave-js/testing')
 const { RateType, SwitchType } = require('zwave-js')
 
-// Endpoint capabilities are produced by factories so each endpoint gets a
-// fresh object — sharing references is brittle if MockNode ever mutates them.
+// Factories give each endpoint a fresh object.
 const binarySwitchEndpoint = () => ({
 	genericDeviceClass: 0x10,
 	specificDeviceClass: 0x01,

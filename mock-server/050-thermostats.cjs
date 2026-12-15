@@ -93,7 +93,7 @@ module.exports.default = {
 						version: 11,
 						sensors: {
 							1: { supportedScales: [0] },
-							5: { supportedScales: [1] },
+							5: { supportedScales: [0] },
 						},
 					}),
 				],

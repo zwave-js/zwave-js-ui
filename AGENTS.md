@@ -18,7 +18,7 @@ Node.js version: see `.nvmrc` (`engines.node` in `package.json` is the minimum).
 ```bash
 npm ci                 # install dependencies
 npm run fake-stick       # mock Z-Wave controller on tcp://localhost:5555, single node (mock-server/002-window-covering-pinned.cjs)
-npm run fake-stick:fleet # same, with the 31-node demo fleet (every .cjs in mock-server/); use it for UI work and screenshots
+npm run fake-stick:fleet # same, with the demo fleet (every .cjs in mock-server/); use it for UI work and screenshots
 npm run dev:settings   # write store/settings.json for the mock stick (--mqtt keeps MQTT on, --force overwrites)
 npm run dev:server     # backend dev server on :8091 (nodemon, debugger on :7004)
 npm run dev            # frontend dev server on :8092, proxies the API to :8091 (needs build:server once, see below)
