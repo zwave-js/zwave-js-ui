@@ -54,4 +54,4 @@ Input types (see `components/Confirm.vue`): `text`, `number`, `boolean` (switch)
 
 ## Tests
 
-Frontend tests sit next to the code as `src/**/*.test.{js,ts}` and run in a Node environment (no DOM, no Vue plugin). Keep logic you want to test in plain modules (`src/modules/`, `src/lib/`). Run them with `npm run test:ui`.
+Tests run in a Node environment with no DOM and no Vue plugin, so components can't be tested. Keep logic you want to test in plain modules (`src/modules/`, `src/lib/`).

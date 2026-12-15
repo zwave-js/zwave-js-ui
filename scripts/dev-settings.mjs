@@ -1,5 +1,5 @@
 // Writes store/settings.json pointing at the mock stick (`npm run fake-stick`).
-// Usage: npm run dev:settings [-- --mqtt] [-- --force]
+// Usage: npm run dev:settings [-- [--mqtt] [--force]]
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 

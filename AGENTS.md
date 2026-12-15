@@ -20,7 +20,7 @@ npm ci                 # install dependencies
 npm run fake-stick     # mock Z-Wave controller on tcp://localhost:5555 (config: server_config.js)
 npm run dev:settings   # write store/settings.json for the mock stick (--mqtt keeps MQTT on, --force overwrites)
 npm run dev:server     # backend dev server on :8091 (nodemon, debugger on :7004)
-npm run dev            # frontend dev server on :8092, proxies the API to :8091
+npm run dev            # frontend dev server on :8092, proxies the API to :8091 (needs build:server once, see below)
 
 npm run lint-fix       # eslint --fix + markdownlint --fix
 npm run lint           # eslint + markdownlint
@@ -40,7 +40,7 @@ Never commit build output or runtime data: `dist/`, `server/`, `build/`, `store/
 
 1. `npm run lint-fix`, then `npm run lint`. Both must pass.
 2. `npm run test`. All tests must pass.
-3. For behaviour changes, check the change in the running app: run `dev:settings` once, start `fake-stick`, `dev:server` and `dev`, then open <http://localhost:8092>.
+3. For behaviour changes, check the change in the running app: run `dev:settings` and `build:server` once (the frontend's `@server/...` imports resolve to the compiled `server/` folder), start `fake-stick`, `dev:server` and `dev`, then open <http://localhost:8092>.
 
 ## Commits and PRs
 

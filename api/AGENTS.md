@@ -29,7 +29,7 @@ api/
 - **Logging:** one module logger per file, `const logger = LogManager.module('Z-Wave')` (`import * as LogManager from './logger.ts'`). Log errors with enough context to debug them.
 - **Helpers:** check `api/lib/utils.ts` (paths, hex/buffer, JSON, password hashing, ...) before writing a new one.
 - **Async:** use `async`/`await`, not callbacks or raw promise chains.
-- **Config:** settings come from `store/settings.json` via `api/config/store.ts`, and env vars via `api/config/app.ts`. Don't hardcode ports, paths or secrets. Document new env vars in `docs/guide/env-vars.md`.
+- **Config:** settings come from `store/settings.json` via `api/config/store.ts`, and env vars via `api/config/app.ts`. Don't hardcode ports, paths or secrets.
 
 ## Exposing driver features to the UI and MQTT
 
@@ -42,7 +42,3 @@ To expose a new driver feature:
 3. Run `npm run docs:generate` to refresh the MQTT API docs in `docs/guide/mqtt.md`.
 
 New server → client events go in `socketEvents` in `SocketEvents.ts`. The frontend imports them through the `@server` alias.
-
-## Tests
-
-Backend tests live in `test/lib/**/*.test.ts`. Run them with `npm run test:server`. Mock the driver and MQTT, don't talk to real hardware.
