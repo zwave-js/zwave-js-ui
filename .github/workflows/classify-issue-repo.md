@@ -77,7 +77,7 @@ engine:
   id: copilot
   max-turns: 5
 model: gpt-5.6-luna
-source: zwave-js/bot-workflows/workflows/classify-issue-repo.md@7c71282e0ee344aab53c832d6ec228058e828efa
+source: zwave-js/bot-workflows/workflows/classify-issue-repo.md@ff594a6c4380482590500a96f51e3061153ad188
 timeout-minutes: 10
 ---
 # Issue Classification

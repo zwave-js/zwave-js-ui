@@ -116,7 +116,7 @@ engine:
   max-turns: 5
 model: claude-sonnet-5
 runs-on-slim: ubuntu-latest
-source: zwave-js/bot-workflows/workflows/answer-from-docs.md@7c71282e0ee344aab53c832d6ec228058e828efa
+source: zwave-js/bot-workflows/workflows/answer-from-docs.md@ff594a6c4380482590500a96f51e3061153ad188
 timeout-minutes: 15
 ---
 Follow the Documentation Answer Judge instructions below.
