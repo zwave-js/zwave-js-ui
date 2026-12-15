@@ -30,6 +30,7 @@ api/
 - **Helpers:** check `api/lib/utils.ts` (paths, hex/buffer, JSON, password hashing, ...) before writing a new one.
 - **Async:** use `async`/`await`, not callbacks or raw promise chains.
 - **Config:** settings come from `store/settings.json` via `api/config/store.ts`, and env vars via `api/config/app.ts`. Don't hardcode ports, paths or secrets.
+- **Mock devices:** add new devices for `npm run fake-stick:fleet` as a new `.cjs` file in `mock-server/`. Node IDs must be unique across files: the mock server refuses duplicates. File prefixes only group files; they are not node IDs.
 
 ## Exposing driver features to the UI and MQTT
 
