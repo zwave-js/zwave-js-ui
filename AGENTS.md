@@ -50,6 +50,8 @@ Never commit build output or runtime data: `dist/`, `server/`, `build/`, `store/
   - `feat: bump zwave-js@15.34.1`
 - Make small, focused commits, one logical change each, not one big commit at the end.
 - PR descriptions say what changed and why, and reference issues (`Fixes #1234`).
+- PRs that change the UI (`src/**`) include screenshots in the description: before and after for visual changes, a GIF for interactions (dialogs, drag and drop, multi-step flows). Capture them from the running app with the mock stick (see "Before every commit"). If you can't upload images, say so in the PR and list the screens to capture, so a maintainer can add them.
+- Don't edit `CHANGELOG.md`. It is generated from commit messages at release time.
 
 ## Code quality
 
