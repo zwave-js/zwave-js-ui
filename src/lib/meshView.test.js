@@ -340,6 +340,7 @@ describe('meshView', () => {
 		])
 		// node 2 lists 1, but 1 has no table to compare
 		expect(h.oneWay).toEqual([])
+		expect(neighborPairs(NODES)).toContainEqual({ a: 1, b: 2 })
 
 		const mesh = [
 			node(1, { isControllerNode: true, neighbors: [2, 3] }),
@@ -381,6 +382,16 @@ describe('meshView', () => {
 		expect(nodeShapeSvg('battery', '#123', '#fff')).toContain('<rect ')
 	})
 
+	it('distinguishes an empty neighbor table from an unknown one', () => {
+		const mesh = [
+			node(1, { isControllerNode: true, neighbors: [2, 3] }),
+			node(2, { neighbors: [] }),
+			node(3, { neighbors: undefined }),
+		]
+		expect(meshHealth(mesh).oneWay).toEqual([{ from: 1, to: 2 }])
+		expect(neighborPairs(mesh)).toEqual([{ a: 1, b: 3 }])
+	})
+
 	it('pairs neighbors once, without one-way entries', () => {
 		const mesh = [
 			node(1, { isControllerNode: true, neighbors: [2, 3] }),
@@ -389,7 +400,7 @@ describe('meshView', () => {
 			node(3, { neighbors: [1] }),
 			// table unknown: 4 → 5 isn't one-way, nothing says so
 			node(4, { neighbors: [5, 99] }),
-			node(5),
+			node(5, { neighbors: undefined }),
 		]
 		expect(neighborPairs(mesh)).toEqual([
 			{ a: 1, b: 2 },

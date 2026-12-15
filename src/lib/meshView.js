@@ -510,8 +510,7 @@ function weakHops(n, kind, route, cid, hops) {
 export function meshHealth(nodes) {
 	const cid = controllerIdOf(nodes)
 	const byId = new Map(nodes.map((n) => [n.id, n]))
-	const known = nodes.filter((n) => n.neighbors?.length).length
-	const tablesKnown = nodes.length > 1 && known >= (nodes.length - 1) / 2
+	const tablesKnown = neighborTablesKnown(nodes)
 	const flags = new Map()
 	const flag = (id, level, reason) => {
 		const f = flags.get(id) ?? { level, reasons: [] }
@@ -523,7 +522,7 @@ export function meshHealth(nodes) {
 	for (const n of nodes) {
 		if (n.isControllerNode) continue
 		const ok = statusOf(n) === 'ok'
-		if (tablesKnown && ok) flagNeighborCount(n, flag)
+		if (tablesKnown && ok && n.neighbors != null) flagNeighborCount(n, flag)
 		if (!lwrOf(n) && !nlwrOf(n)) {
 			if (ok) flag(n.id, 'warn', 'No route statistics yet')
 		} else if (!lwrOf(n)) {
@@ -551,7 +550,7 @@ export function meshHealth(nodes) {
 	for (const n of nodes) {
 		for (const nb of n.neighbors ?? []) {
 			const other = byId.get(nb)
-			if (other?.neighbors?.length && !other.neighbors.includes(n.id)) {
+			if (isOneWay(n.id, other, tablesKnown)) {
 				oneWay.push({ from: n.id, to: nb })
 			}
 		}
@@ -559,22 +558,30 @@ export function meshHealth(nodes) {
 	return { nodes: flags, hops: [...hops.values()], oneWay }
 }
 
-/**
- * The neighbor lines the graph draws: one { a, b } (a < b) per pair of nodes
- * where one lists the other. A one-way entry (the other side's table is known
- * and doesn't list it back) is left out: meshHealth reports it in `oneWay`
- * and it gets its own dotted line.
- */
+// Empty tables may still be waiting for their first cache refresh.
+function neighborTablesKnown(nodes) {
+	const known = nodes.filter((n) => n.neighbors?.length).length
+	return nodes.length > 1 && known >= (nodes.length - 1) / 2
+}
+
+function isOneWay(id, other, tablesKnown) {
+	const table = other?.neighbors
+	return (
+		table != null &&
+		(table.length > 0 || tablesKnown) &&
+		!table.includes(id)
+	)
+}
+
+/** Unlike the floorplan, the graph draws one-way pairs only as dotted lines. */
 export function neighborPairs(nodes) {
+	const tablesKnown = neighborTablesKnown(nodes)
 	const byId = new Map(nodes.map((n) => [n.id, n]))
 	const pairs = new Map()
 	for (const n of nodes) {
 		for (const nb of n.neighbors ?? []) {
 			const other = byId.get(nb)
-			if (!other || nb === n.id) continue
-			if (other.neighbors?.length && !other.neighbors.includes(n.id)) {
-				continue
-			}
+			if (!other || isOneWay(n.id, other, tablesKnown)) continue
 			const [a, b] = n.id < nb ? [n.id, nb] : [nb, n.id]
 			pairs.set(`${a}-${b}`, { a, b })
 		}

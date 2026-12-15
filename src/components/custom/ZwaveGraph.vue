@@ -468,11 +468,10 @@ export default {
 			useBaseStore().savePreferences({
 				meshGraph: { showNeighbors: v },
 			})
-			if (this.network && !this.loading) {
+			if (this.network) {
 				this.syncNeighbors()
 				this.handleSelectNode({ nodes: this.selectedNodes }, true)
-				// neighbor lines take part in the layout
-				this.stabilizeGraph()
+				if (!this.loading) this.stabilizeGraph()
 			}
 		},
 	},
@@ -892,7 +891,7 @@ export default {
 			// DataSet: https://visjs.github.io/vis-data/data/dataset.html
 			edges.forEach((e) => {
 				if (e.oneWay || e.neighbor) {
-					const hidden = this.oneWayHidden(e, selectedNodes)
+					const hidden = this.neighborEdgeHidden(e, selectedNodes)
 					if (hidden !== e.hidden)
 						edgesToUpdate.push({ id: e.id, hidden })
 					// its neighbor shows too, or vis drops the line
@@ -964,11 +963,7 @@ export default {
 				this.network.fit()
 			}
 		},
-		/**
-		 * Redraws what meshHealth judges across nodes: node borders and
-		 * one-way lines, and the neighbor lines, which change with the same
-		 * neighbor tables. Weak hops are judged per edge in parseRouteStats.
-		 */
+		/** Neighbor table changes affect both node borders and links. */
 		applyHealth() {
 			if (!this.network) return
 			const { nodes } = this.network.body.data
@@ -978,7 +973,6 @@ export default {
 					...this.healthLook(n.id, n.baseColor),
 				})),
 			)
-			// both run: no short-circuit
 			const oneWayChanged = this.syncOneWay()
 			const neighborsChanged = this.syncNeighbors()
 			// a new line's far node must show, or vis drops the line, and a
@@ -990,96 +984,71 @@ export default {
 				this.handleSelectNode({ nodes: this.selectedNodes }, true)
 			}
 		},
-		/**
-		 * One gray edge per neighbor pair (neighborPairs) while "Show
-		 * neighbors" is on, none otherwise. Like one-way lines, it shows in
-		 * the overview or when it touches a selected node, but it takes part
-		 * in the layout. Returns whether any edge was added or removed.
-		 */
+		/** Solid neighbor lines participate in the layout. */
 		syncNeighbors() {
-			const { edges } = this.network.body.data
-			const wanted = new Map(
-				this.showNeighbors
-					? neighborPairs(this.allNodes).map((p) => [
-							`neighbor-${p.a}-${p.b}`,
-							p,
-						])
-					: [],
+			const pairs = this.showNeighbors ? neighborPairs(this.allNodes) : []
+			return this.syncNeighborEdges(
+				'neighbor',
+				pairs.map(({ a, b }) => ({
+					id: `neighbor-${a}-${b}`,
+					from: a,
+					to: b,
+				})),
 			)
-			const have = edges.getIds({ filter: (e) => e.neighbor })
-			const gone = have.filter((id) => !wanted.has(id))
-			edges.remove(gone)
-			const byId = new Map(this.allNodes.map((n) => [n.id, n]))
-			const name = (id) => labelOf(byId.get(id))
-			const style = LINE_STYLES.neighbor
-			// not the selection blue on hover or select
-			const color = {
-				color: style.color,
-				highlight: style.color,
-				hover: style.color,
-				opacity: style.opacity,
-			}
-			const added = [...wanted]
-				.filter(([id]) => !have.includes(id))
-				.map(([id, p]) => {
-					const edge = {
-						id,
-						from: p.a,
-						to: p.b,
-						neighbor: true,
-						color,
-						width: style.weight,
-						physics: true,
-						font: { size: 0 },
-						title: `Neighbors: ${name(p.a)} and ${name(p.b)}`,
-					}
-					edge.hidden = this.oneWayHidden(edge, this.selectedNodes)
-					return edge
-				})
-			edges.add(added)
-			return gone.length > 0 || added.length > 0
 		},
-		/**
-		 * One dotted edge per one-way neighbor entry, kept out of the layout.
-		 * Returns whether any edge was added or removed.
-		 */
 		syncOneWay() {
-			const { edges } = this.network.body.data
-			const wanted = new Map(
-				this.health.oneWay.map((w) => [`oneway-${w.from}-${w.to}`, w]),
+			return this.syncNeighborEdges(
+				'oneWay',
+				this.health.oneWay.map(({ from, to }) => ({
+					id: `oneway-${from}-${to}`,
+					from,
+					to,
+				})),
 			)
-			const have = edges.getIds({ filter: (e) => e.oneWay })
-			const gone = have.filter((id) => !wanted.has(id))
+		},
+		syncNeighborEdges(kind, links) {
+			const { edges } = this.network.body.data
+			const wanted = new Set(links.map((link) => link.id))
+			const have = new Set(edges.getIds({ filter: (e) => e[kind] }))
+			const gone = [...have].filter((id) => !wanted.has(id))
+			const added = links.filter((link) => !have.has(link.id))
+			if (!gone.length && !added.length) return false
 			edges.remove(gone)
 			const byId = new Map(this.allNodes.map((n) => [n.id, n]))
 			const name = (id) => labelOf(byId.get(id))
-			const style = LINE_STYLES.oneWay
-			const added = [...wanted]
-				.filter(([id]) => !have.includes(id))
-				.map(([id, w]) => {
-					const edge = {
-						id,
-						from: w.from,
-						to: w.to,
-						oneWay: true,
-						color: style.color,
-						width: style.weight,
-						dashes: style.dashArray.split(' ').map(Number),
-						physics: false,
-						font: { size: 0 },
-						title: `One-way: ${name(w.from)} lists ${name(w.to)} as a neighbor, but not the other way round`,
-					}
-					edge.hidden = this.oneWayHidden(edge, this.selectedNodes)
-					return edge
-				})
-			edges.add(added)
-			return gone.length > 0 || added.length > 0
+			const style = LINE_STYLES[kind]
+			const dotted = kind === 'oneWay'
+			edges.add(
+				added.map((link) => ({
+					...link,
+					[kind]: true,
+					hidden: this.neighborEdgeHidden(link, this.selectedNodes),
+					width: style.weight,
+					physics: !dotted,
+					font: { size: 0 },
+					dashes: dotted
+						? style.dashArray.split(' ').map(Number)
+						: false,
+					color: dotted
+						? style.color
+						: {
+								color: style.color,
+								highlight: style.color,
+								hover: style.color,
+								opacity: style.opacity,
+							},
+					title: dotted
+						? `One-way: ${name(link.from)} lists ${name(link.to)} as a neighbor, but not the other way round`
+						: `Neighbors: ${name(link.from)} and ${name(link.to)}`,
+				})),
+			)
+			return true
 		},
 		/**
 		 * a one-way or neighbor line shows in the overview, or when it
 		 * touches a selected node
 		 */
-		oneWayHidden(edge, selectedNodes) {
+		neighborEdgeHidden(edge, selectedNodes) {
 			return (
 				selectedNodes.length > 0 &&
 				!selectedNodes.includes(edge.from) &&
