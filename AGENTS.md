@@ -1,297 +1,78 @@
-# GitHub Copilot Agents for Z-Wave JS UI
+# AGENTS.md
 
-This repository uses specialized GitHub Copilot agents to provide targeted assistance for different aspects of development. Each agent is an expert in their domain with specific knowledge, tools, and boundaries.
+Instructions for AI coding agents (Claude Code, Codex, GitHub Copilot, and any tool that reads [AGENTS.md](https://agents.md)). This file is the single source of truth: `CLAUDE.md` only imports it.
 
-## Available Agents
+Z-Wave JS UI is a Z-Wave control panel and MQTT gateway built on the [zwave-js](https://github.com/zwave-js/zwave-js) driver. Backend: Node.js + TypeScript + Express + Socket.IO. Frontend: Vue 3 + Vuetify 3 + Pinia + Vite.
 
-### 🔧 Backend Agent
+## Folder-specific rules
 
-**File**: [`.github/agents/backend-agent.md`](.github/agents/backend-agent.md)  
-**Specialization**: Node.js/TypeScript backend development  
-**Expertise**: Express.js, Z-Wave JS, MQTT, Socket.IO  
-**Use for**: API development, Z-Wave integration, real-time features, backend utilities
+Two folders have their own `AGENTS.md`. Read it before editing files there, even if your tool did not load it for you:
 
-### 🎨 Frontend Agent
+- `api/**` (backend) → [`api/AGENTS.md`](api/AGENTS.md)
+- `src/**` (frontend) → [`src/AGENTS.md`](src/AGENTS.md)
 
-**File**: [`.github/agents/frontend-agent.md`](.github/agents/frontend-agent.md)  
-**Specialization**: Vue 3 + Vuetify 3 frontend development  
-**Expertise**: Component development, state management (Pinia), real-time UI updates  
-**Use for**: UI components, device control interfaces, responsive design, Socket.IO integration
+## Setup and commands
 
-### 🧪 Testing Agent
-
-**File**: [`.github/agents/testing-agent.md`](.github/agents/testing-agent.md)  
-**Specialization**: Automated testing and QA  
-**Expertise**: Vitest, unit testing, integration testing, mocking  
-**Use for**: Writing tests, improving coverage, test automation, debugging test failures
-
-### 📚 Documentation Agent
-
-**File**: [`.github/agents/documentation-agent.md`](.github/agents/documentation-agent.md)  
-**Specialization**: Technical writing and documentation  
-**Expertise**: Markdown, Docsify, API documentation, user guides  
-**Use for**: Writing docs, updating README, maintaining changelog, creating guides
-
-### 🏗️ Build Agent
-
-**File**: [`.github/agents/build-agent.md`](.github/agents/build-agent.md)  
-**Specialization**: Build processes and deployment  
-**Expertise**: esbuild, Vite, Docker, CI/CD, binary packaging  
-**Use for**: Build optimization, Docker images, deployment preparation, troubleshooting builds
-
-## How to Use These Agents
-
-### In GitHub Copilot Chat
-
-When working with GitHub Copilot, you can reference specific agents for targeted help:
-
-```text
-@workspace /agent backend Help me implement a new Z-Wave command handler
-```
-
-```text
-@workspace /agent frontend Create a device control card component using Vuetify 3
-```
-
-```text
-@workspace /agent testing Write tests for the new authentication middleware
-```
-
-### File-Scoped Agents
-
-Agents are automatically applied to relevant files based on the `applyTo` configuration:
-
-- **Backend Agent** → `api/**/*`
-- **Frontend Agent** → `src/**/*`
-- **Testing Agent** → `test/**/*`, `**/*.test.*`
-- **Documentation Agent** → `docs/**/*`, `**/*.md`
-- **Build Agent** → `esbuild.js`, `vite.config.mjs`, `Dockerfile`, workflows
-
-When you open a file in these directories, the corresponding agent's context is automatically available.
-
-## Agent Capabilities
-
-Each agent provides:
-
-1. **Clear Commands**: Specific npm scripts and tools to use
-2. **Code Examples**: Real patterns and examples from the codebase
-3. **Boundaries**: What to always do and never do
-4. **Tech Stack**: Complete technology information
-5. **Best Practices**: Domain-specific conventions and patterns
-
-## Quick Reference
-
-### Tech Stack Summary
-
-**Backend**:
-
-- Node.js 24.18.1+
-- TypeScript 5.x
-- Express.js
-- Socket.IO
-- Z-Wave JS
-- MQTT.js
-
-**Frontend**:
-
-- Vue 3
-- Vuetify 3
-- Vite
-- Pinia (state management)
-- Vue Router 4
-
-**Testing**:
-
-- Vitest (runner + assertions)
-- vi (built-in mocking/spies)
-- TypeScript
-
-**Build**:
-
-- esbuild (backend)
-- Vite (frontend)
-- Docker
-- pkg (binaries)
-
-### Common Commands
+Node.js version: see `.nvmrc` (`engines.node` in `package.json` is the minimum).
 
 ```bash
-# Development
-npm run dev              # Frontend dev server (port 8092)
-npm run dev:server       # Backend dev server (port 8091)
-npm run fake-stick       # Mock Z-Wave controller
+npm ci                 # install dependencies
+npm run fake-stick     # mock Z-Wave controller on tcp://localhost:5555 (config: server_config.js)
+npm run dev:server     # backend dev server on :8091 (nodemon, debugger on :7004)
+npm run dev            # frontend dev server on :8092, proxies the API to :8091
 
-# Building
-npm run build            # Build everything (~24s)
-npm run build:ui         # Frontend only (~17s)
-npm run build:server     # Backend only (~2s)
+npm run lint-fix       # eslint --fix + markdownlint --fix
+npm run lint           # eslint + markdownlint
+npm run test           # all tests (Vitest)
+npm run test:server    # backend tests only (test/lib)
+npm run test:ui        # frontend tests only (src/)
+npm run coverage       # tests with v8 coverage
 
-# Testing
-npm test                 # All tests (~3s)
-npm run test:server      # Backend tests
-npm run test:ui          # Frontend tests
-npm run coverage         # Coverage report
-
-# Quality
-npm run lint-fix         # Auto-fix issues
-npm run lint             # Validate code
-
-# Documentation
-npm run docs             # Serve docs (port 3000)
+npm run build          # build:ui (vite → dist/) + build:server (tsc → server/)
+npm run bundle         # esbuild production bundle (esbuild.js)
+npm run docs           # serve the Docsify docs on :3000
 ```
 
-### Project Structure
+Never commit build output or runtime data: `dist/`, `server/`, `build/`, `store/`.
 
-```text
-zwave-js-ui/
-├── api/                 # Backend (TypeScript)
-│   ├── app.ts           # Express app
-│   ├── config/          # Configuration
-│   └── lib/             # Utilities
-├── src/                 # Frontend (Vue 3)
-│   ├── components/      # UI components
-│   ├── views/           # Pages
-│   ├── stores/          # Pinia stores
-│   └── router/          # Vue Router
-├── test/                # Tests
-│   ├── backend/         # Backend tests
-│   └── frontend/        # Frontend tests
-├── docs/                # Documentation
-├── .github/
-│   ├── agents/          # Agent definitions
-│   ├── instructions/    # Legacy instructions
-│   └── workflows/       # CI/CD
-├── dist/                # Built frontend (generated)
-├── server/              # Built backend (generated)
-└── store/               # Runtime data (logs, backups)
-```
+## Before every commit
 
-## Development Workflow
+1. `npm run lint-fix`, then `npm run lint`. Both must pass.
+2. `npm run test`. All tests must pass.
+3. For behaviour changes, check the change in the running app: start `fake-stick`, `dev:server` and `dev`, then open <http://localhost:8092>. `.github/workflows/test-application.yml` has a working `store/settings.json` for the mock stick.
 
-1. **Choose the Right Agent**: Select based on your task (backend, frontend, testing, etc.)
+## Commits and PRs
 
-2. **Follow Agent Guidance**: Each agent provides specific commands, examples, and patterns
+- Use [Conventional Commits](https://www.conventionalcommits.org/) for commits and PR titles: `type(scope): description`.
+  - `feat(ui): add device configuration panel`
+  - `fix(api): resolve connection timeout`
+  - `docs: update installation instructions`
+  - `chore(deps): bump zwave-js to 15.x.y`
+- Make small, focused commits, one logical change each, not one big commit at the end.
+- PR descriptions say what changed and why, and reference issues (`Fixes #1234`).
 
-3. **Use Agent Boundaries**: Respect the "always" and "never" guidelines
+## Code quality
 
-4. **Run Quality Checks**: Always lint and test before committing
+- **Don't repeat code.** Search for an existing helper before writing a new one (`api/lib/utils.ts`, `src/lib/utils.js`, `api/lib/shared.ts`). Extract repeated logic into a helper.
+- Keep code small and readable: clear names, one job per function, comments only when the why isn't obvious.
+- Match the style of the code around you.
+- Keep `zwave-js` pinned to an exact version in `package.json` (no `^` or `~`), and review the matching `package-lock.json` change whenever it moves.
 
-   ```bash
-   npm run lint-fix && npm run lint
-   npm test
-   ```
+## Documentation
 
-5. **Commit Conventionally**: Use conventional commit format
+User-facing changes ship with their docs in the same PR. Docs live in `docs/` (Docsify).
 
-   ```text
-   feat(api): add device polling endpoint
-   fix(ui): resolve memory leak in node table
-   docs: update installation guide
-   test: add coverage for MQTT gateway
-   chore: update dependencies
-   ```
+- New or changed env vars → `docs/guide/env-vars.md`
+- Socket API changes → `docs/guide/socket-api.md`
+- MQTT API section of `docs/guide/mqtt.md` → regenerate with `npm run docs:generate`, don't edit it by hand
 
-## Best Practices
+## Testing
 
-### For All Agents
+- Vitest, `environment: 'node'`, no globals: import `describe`, `it`, `expect`, `vi` from `vitest` in every test file.
+- Backend tests: `test/lib/**/*.test.ts`. Frontend tests: next to the module, `src/**/*.test.{js,ts}`.
+- The existing suite uses chai-style asserts (`expect(x).to.equal(y)`). Jest-style (`toBe`, `toEqual`) also works and is preferred for new tests.
+- Mock Z-Wave and MQTT. Test both the success and the error path.
 
-- ✅ Follow conventional commit format
-- ✅ Write tests for new features
-- ✅ Run linting before commits
-- ✅ Keep changes focused and small
-- ✅ Document complex logic
-- ✅ Test both success and error paths
+## Keep these instructions current
 
-### Agent-Specific
-
-- **Backend**: Always use async/await, mock Z-Wave in tests
-- **Frontend**: Use `app.confirm` for forms, not separate dialogs
-- **Testing**: Mock external dependencies, maintain >80% coverage
-- **Documentation**: Include code examples, test all snippets
-- **Build**: Validate output sizes and times, test production builds
-
-## Boundaries and Security
-
-### Never Do
-
-- ❌ Commit secrets or credentials
-- ❌ Skip linting or testing
-- ❌ Modify files outside agent's scope without proper context
-- ❌ Introduce security vulnerabilities
-- ❌ Commit build artifacts (dist/, server/, build/)
-- ❌ Make breaking changes without discussion
-
-### Always Do
-
-- ✅ Validate user input
-- ✅ Handle errors gracefully
-- ✅ Log meaningful messages
-- ✅ Clean up resources (connections, timers)
-- ✅ Follow existing patterns
-- ✅ Update relevant documentation
-
-## Getting Help
-
-### Within the Repository
-
-1. Check the relevant agent file for specific guidance
-2. Review existing code for patterns
-3. Check documentation in docs/
-4. Look at tests for examples
-
-### External Resources
-
-- **Issues**: [GitHub Issues](https://github.com/zwave-js/zwave-js-ui/issues)
-- **Discussions**: [GitHub Discussions](https://github.com/zwave-js/zwave-js-ui/discussions)
-- **Discord**: [Join Discord](https://discord.gg/HFqcyFNfWd)
-- **Docs**: [Project Documentation](https://zwave-js.github.io/zwave-js-ui/)
-
-### Agent Files
-
-For detailed, domain-specific guidance, consult the individual agent files:
-
-- Backend development → [backend-agent.md](.github/agents/backend-agent.md)
-- Frontend development → [frontend-agent.md](.github/agents/frontend-agent.md)
-- Testing → [testing-agent.md](.github/agents/testing-agent.md)
-- Documentation → [documentation-agent.md](.github/agents/documentation-agent.md)
-- Build & deployment → [build-agent.md](.github/agents/build-agent.md)
-
-## Maintaining Agents
-
-### Updating Agents
-
-When making significant changes to the codebase:
-
-1. Update relevant agent files to reflect new patterns
-2. Add new examples for new features
-3. Update tech stack versions
-4. Add new boundaries or best practices
-5. Keep commands and structure up-to-date
-
-### Creating New Agents
-
-If a new specialized domain emerges (e.g., "Security Agent", "Performance Agent"):
-
-1. Create `.github/agents/new-agent.md`
-2. Follow the YAML frontmatter format
-3. Include persona, stack, commands, boundaries
-4. Add practical code examples
-5. Update this AGENTS.md file
-6. Test with GitHub Copilot
-
-## Agent Design Philosophy
-
-Our agents follow best practices from analyzing 2500+ repositories:
-
-1. **Be Specific**: Each agent has a clear, specialized role
-2. **Show Examples**: Code examples over long explanations
-3. **Set Boundaries**: Explicit "always" and "never" lists
-4. **List Commands**: Exact commands with flags and options
-5. **Full Stack Info**: Complete technology stack details
-6. **Practical Focus**: Real-world patterns from this codebase
-
-These agents are designed to make GitHub Copilot more effective by providing focused, role-based assistance with clear guardrails and actionable guidance.
-
-## License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+When a change makes something here wrong (a command, a path, a pattern), update this file or the folder's `AGENTS.md` in the same PR.
