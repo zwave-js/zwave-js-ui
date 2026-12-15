@@ -15,6 +15,7 @@ import {
 	entryName,
 	paddedClip,
 	parseArgs,
+	preActionType,
 	selectEntries,
 } from './lib.mjs'
 
@@ -57,9 +58,11 @@ function readOptions() {
 			for (const e of manifest.entries) console.log(entryName(e.filename))
 			process.exit(0)
 		}
+		const entries = selectEntries(manifest.entries, args.only)
+		for (const e of entries) (e.preActions || []).forEach(preActionType)
 		return {
 			...args,
-			entries: selectEntries(manifest.entries, args.only),
+			entries,
 			viewport: manifest.viewport,
 		}
 	} catch (e) {
@@ -365,7 +368,7 @@ function writeDebugLog(lines) {
 		`<span style="color:#888">${new Date().toISOString().replace('T', ' ').slice(0, 23)}</span>`
 	const line = (l) =>
 		l.node
-			? `${ts()} <span style="color:#7be;font-weight:600">CNTRLR</span>   « <span style="color:#fc3">[Node 0${l.node}]</span> ${l.dir} ${l.label}<br/>${l.body ? `  └─ ${l.body}<br/>` : ''}`
+			? `${ts()} <span style="color:#7be;font-weight:600">CNTRLR</span>   ${l.dir} <span style="color:#fc3">[Node ${String(l.node).padStart(3, '0')}]</span> ${l.label}<br/>${l.body ? `  └─ ${l.body}<br/>` : ''}`
 			: `${ts()} <span style="color:${colors[l.level] || '#aaa'};font-weight:600">${l.level}</span> <span style="font-weight:600">${l.module}</span>: ${l.msg}<br/>`
 	const w = document.getElementById('debug_window')
 	w.innerHTML = lines.map(line).join('')
@@ -408,10 +411,7 @@ const ACTIONS = {
 }
 
 async function runAction(page, action) {
-	const [type, ...rest] = Object.keys(action)
-	if (rest.length || !ACTIONS[type]) {
-		throw new Error(`unknown preAction: ${JSON.stringify(action)}`)
-	}
+	const type = preActionType(action)
 	await ACTIONS[type](page, action[type])
 }
 

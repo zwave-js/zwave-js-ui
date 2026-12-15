@@ -17,15 +17,15 @@ export function parseArgs(argv) {
 		serve: false,
 		help: false,
 	}
-	const only = '--only='
+	const ONLY_PREFIX = '--only='
 	for (const a of argv) {
 		if (a === '--dry-run') out.dryRun = true
 		else if (a === '--list') out.list = true
 		else if (a === '--serve') out.serve = true
 		else if (a === '--help' || a === '-h') out.help = true
-		else if (a.startsWith(only))
+		else if (a.startsWith(ONLY_PREFIX))
 			out.only = a
-				.slice(only.length)
+				.slice(ONLY_PREFIX.length)
 				.split(',')
 				.map((s) => s.trim())
 				.filter(Boolean)
@@ -40,14 +40,16 @@ export function entryName(filename) {
 }
 
 /**
- * The entries named in `only` (all of them when it's null). Throws on a name
- * no entry has, so a typo can't end in an empty, successful run.
+ * The entries named in `only` (all of them when it's null). Throws on an
+ * empty list or a name no entry has, so a typo can't end in an empty,
+ * successful run.
  * @template {{ filename: string }} E
  * @param {E[]} entries
  * @param {string[] | null} only
  */
 export function selectEntries(entries, only) {
 	if (!only) return entries
+	if (!only.length) throw new Error('--only names no entries')
 	const unknown = only.filter(
 		(n) => !entries.some((e) => entryName(e.filename) === n),
 	)
@@ -72,4 +74,19 @@ export function paddedClip(box, pad) {
 		width: box.x + box.width + pad - x,
 		height: box.y + box.height + pad - y,
 	}
+}
+
+export const PREACTION_TYPES = ['wait', 'click', 'settle', 'exec']
+
+/**
+ * The type of a preAction (its one key), so a manifest typo fails before the
+ * app starts.
+ * @param {Record<string, unknown>} action
+ */
+export function preActionType(action) {
+	const [type, ...rest] = Object.keys(action)
+	if (rest.length || !PREACTION_TYPES.includes(type)) {
+		throw new Error(`unknown preAction: ${JSON.stringify(action)}`)
+	}
+	return type
 }

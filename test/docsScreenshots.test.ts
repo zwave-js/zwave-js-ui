@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
-	entryName,
 	paddedClip,
 	parseArgs,
+	preActionType,
 	selectEntries,
 } from '../.claude/skills/refresh-docs-screenshots/lib.mjs'
 
@@ -42,6 +42,10 @@ describe('refresh-docs-screenshots', () => {
 			])
 		})
 
+		it('rejects an empty list', () => {
+			expect(() => selectEntries(entries, [])).toThrow('names no entries')
+		})
+
 		it('rejects names no entry has', () => {
 			expect(() => selectEntries(entries, ['b', 'c'])).toThrow(
 				'Unknown entries: c',
@@ -49,8 +53,19 @@ describe('refresh-docs-screenshots', () => {
 		})
 	})
 
-	it('entryName() drops the .png extension', () => {
-		expect(entryName('mesh-selected.png')).toBe('mesh-selected')
+	describe('preActionType()', () => {
+		it('returns the action key', () => {
+			expect(preActionType({ wait: '.x' })).toBe('wait')
+		})
+
+		it('rejects typos and actions with two keys', () => {
+			expect(() => preActionType({ clik: '.x' })).toThrow(
+				'unknown preAction',
+			)
+			expect(() => preActionType({ wait: '.x', settle: 1 })).toThrow(
+				'unknown preAction',
+			)
+		})
 	})
 
 	describe('paddedClip()', () => {

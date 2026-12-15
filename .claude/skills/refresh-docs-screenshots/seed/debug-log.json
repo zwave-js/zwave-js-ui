@@ -41,19 +41,19 @@
 	},
 	{
 		"node": 2,
-		"dir": "·",
+		"dir": "»",
 		"label": "GET_NODE_PROTOCOL_INFO_REQUEST",
 		"body": "protocol = Z-Wave, listening, routing"
 	},
 	{
 		"node": 2,
-		"dir": "«",
+		"dir": "»",
 		"label": "CONFIGURATION_GET",
 		"body": "parameter #1, valueSize = 1"
 	},
 	{
 		"node": 2,
-		"dir": "·",
+		"dir": "«",
 		"label": "CONFIGURATION_REPORT",
 		"body": "parameter #1: 0 (default)"
 	},
@@ -64,12 +64,12 @@
 	},
 	{
 		"node": 4,
-		"dir": "«",
+		"dir": "»",
 		"label": "DOOR_LOCK_OPERATION_GET"
 	},
 	{
 		"node": 4,
-		"dir": "·",
+		"dir": "«",
 		"label": "DOOR_LOCK_OPERATION_REPORT",
 		"body": "currentMode = Secured, doorStatus = closed, latchStatus = closed, boltStatus = locked"
 	},

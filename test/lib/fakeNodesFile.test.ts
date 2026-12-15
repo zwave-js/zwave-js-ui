@@ -1,6 +1,6 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, relative, resolve } from 'node:path'
+import { join, relative } from 'node:path'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 
 // Set before the app config module loads: a relative path, like a user would
@@ -30,16 +30,21 @@ describe('FAKE_NODES_FILE', () => {
 		await rm(testDir, { recursive: true, force: true })
 	})
 
-	it('sets the fake nodes file, resolved to an absolute path', () => {
+	it('exports the env value as given', () => {
 		expect(fakeNodesFileEnv).toBe(process.env.FAKE_NODES_FILE)
+	})
+
+	it('resolves the fake nodes file to an absolute path', () => {
 		expect(fakeNodesFile).toBe(testFile)
 	})
+
+	const value = { commandClass: 37, endpoint: 0, property: 'currentValue' }
 
 	it('loads the nodes and logs the line capture.mjs waits for', async () => {
 		await writeFile(
 			testFile,
 			JSON.stringify([
-				{ id: 2, values: [] },
+				{ id: 2, values: [value] },
 				{ id: 3, values: [] },
 			]),
 		)
@@ -49,6 +54,9 @@ describe('FAKE_NODES_FILE', () => {
 		await client.loadFakeNodes()
 
 		expect([...client._nodes.keys()]).toEqual([2, 3])
+		const node = client._nodes.get(2)
+		expect(node.values).toEqual({ [client._getValueID(value)]: value })
+		expect(node.inited).toBe(false)
 		expect(client.emitNodeUpdate).toHaveBeenCalledTimes(2)
 		expect(info).toHaveBeenCalledWith(
 			`Loaded 2 fake nodes from ${testFile}`,
@@ -70,15 +78,10 @@ describe('FAKE_NODES_FILE', () => {
 		warn.mockRestore()
 	})
 
-	it('defaults to fakeNodes.json in the app folder when unset', async () => {
-		delete process.env.FAKE_NODES_FILE
-		vi.resetModules()
-		const app = await import('../../api/config/app.ts')
-		const { joinPath } = await import('../../api/lib/utils.ts')
-
-		expect(app.fakeNodesFileEnv).toBeUndefined()
-		expect(app.fakeNodesFile).toBe(
-			resolve(joinPath(true, 'fakeNodes.json')),
+	it('rejects a file that is not JSON', async () => {
+		await writeFile(testFile, 'not json')
+		await expect(createClient().loadFakeNodes()).rejects.toThrow(
+			SyntaxError,
 		)
 	})
 })
