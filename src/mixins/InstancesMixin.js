@@ -373,6 +373,8 @@ export default {
 						if (!this.controllerNode) {
 							// bootloader only mode, add a fake node to the store
 							store.updateNode(controllerNode)
+							// the server has no detail to load for it
+							store.markNodeDetailLoaded(controllerNode.id)
 						}
 
 						// start the progress bar

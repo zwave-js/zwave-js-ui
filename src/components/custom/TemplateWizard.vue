@@ -179,7 +179,7 @@
 <script>
 import ConfigApis from '@/apis/ConfigApis'
 import { defineAsyncComponent } from 'vue'
-import { mapState } from 'pinia'
+import { mapActions, mapState } from 'pinia'
 import useBaseStore from '../../stores/base.js'
 import InstancesMixin from '../../mixins/InstancesMixin.js'
 
@@ -270,6 +270,7 @@ export default {
 		},
 	},
 	methods: {
+		...mapActions(useBaseStore, ['ensureNodesDetail']),
 		firmwareRule(v) {
 			if (!v) return true
 			return (
@@ -360,18 +361,17 @@ export default {
 
 			// Also try matching live node for current values
 			const matchingNode = this.nodes.find(
-				(n) => n && n.ready && n.deviceId === item.deviceId && n.values,
+				(n) => n && n.ready && n.deviceId === item.deviceId,
 			)
 
 			const configMap = new Map()
 			if (matchingNode) {
+				// without it, the config DB metadata still applies
+				await this.ensureNodesDetail([matchingNode.id])
 				const prefix = `${matchingNode.id}-112-`
-				for (const id in matchingNode.values) {
-					if (id.startsWith(prefix)) {
-						configMap.set(
-							id.substring(prefix.length),
-							matchingNode.values[id],
-						)
+				for (const v of matchingNode.values ?? []) {
+					if (v.id.startsWith(prefix)) {
+						configMap.set(v.id.substring(prefix.length), v)
 					}
 				}
 			}
@@ -415,6 +415,11 @@ export default {
 			this.loadingParams = true
 			try {
 				const node = this.nodes.find((n) => n && n.id === nodeId)
+				if (node) {
+					// a failure ends up in the check below
+					await this.ensureNodesDetail([node.id])
+				}
+				if (this.selectedNodeId !== requestedId) return
 				if (!node || !node.values) {
 					this.showSnackbar(
 						'Node not found or has no values',

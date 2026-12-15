@@ -111,7 +111,8 @@ import { mapState, mapActions } from 'pinia'
 
 import { Settings } from '@/modules/Settings'
 import { jsonToList } from '@/lib/utils'
-import useBaseStore from '../stores/base.js'
+import useBaseStore, { toValueList } from '../stores/base.js'
+import { fetchNodesList } from '@/lib/nodesStream'
 import InstancesMixin from '../mixins/InstancesMixin.js'
 import logger from '../lib/logger'
 import { MAX_NODES_LR } from '@zwave-js/core'
@@ -590,8 +591,28 @@ export default {
 				log.error(error)
 			}
 		},
-		exportDump() {
-			this.app.exportConfiguration(this.nodes, 'nodes_dump', 'json')
+		async exportDump() {
+			// the store holds node summaries, the dump needs whole nodes
+			try {
+				const nodes = []
+				await fetchNodesList({
+					full: true,
+					onLine: (line) => {
+						if (line.type !== 'node') return
+						const node = line.node
+						// same shape as the store, so the dump loads as fakeNodes.json
+						if (node.values) node.values = toValueList(node.values)
+						nodes.push(node)
+					},
+				})
+				this.app.exportConfiguration(nodes, 'nodes_dump', 'json')
+			} catch (error) {
+				log.error(error)
+				this.showSnackbar(
+					'Error while exporting nodes: ' + error.message,
+					'error',
+				)
+			}
 		},
 		toggleControllerStatistics() {
 			this.showControllerStatistics = !this.showControllerStatistics
