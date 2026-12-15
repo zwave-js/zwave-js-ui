@@ -25,6 +25,10 @@ export const storeBackupsDir: string = joinPath(backupsDir, 'store')
 
 export const configDbDir: string = joinPath(storeDir, '.config-db')
 
+// UI-only nodes for development and docs screenshots
+export const fakeNodesFile: string =
+	process.env.FAKE_NODES_FILE || joinPath(true, 'fakeNodes.json')
+
 export const defaultUser: string = process.env.DEFAULT_USERNAME || 'admin'
 export const defaultPsw: string = process.env.DEFAULT_PASSWORD || 'zwave'
 

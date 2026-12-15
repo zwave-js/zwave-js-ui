@@ -25,6 +25,7 @@ This is the list of the supported environment variables:
 - `BACKUPS_DIR`: The absolute path to the directory where all backups files will be stored. Default is `<store_dir>/backups`
 - `ZWAVEJS_EXTERNAL_CONFIG`: It's the path to the folder used by Z-Wave JS to [store config database](https://zwave-js.github.io/node-zwave-js/#/usage/external-config?id=specifying-an-external-config-db-location), by default it is `<store_dir>/.config-db`.
 - `ZWAVEJS_LOGS_DIR`: The folder used to store Z-Wave JS logs if `Log to file` is selected in the Z-Wave settings. Z-Wave JS UI logs are stored there too. By default, this is `<store_dir>/logs`.
+- `FAKE_NODES_FILE`: For development and docs screenshots only. Path to a JSON array of nodes, as exported from the UI, that the UI shows without a real device behind them. Default is `<path to your zui dir>/fakeNodes.json`; nothing is loaded if the file doesn't exist.
 - `MQTT_NAME`: The name used as client name when connecting to the mqtt server. Overrides `mqtt.name` in `settings.json`
 - `DISABLE_LOG_ROTATION`: Set this env var to `'true'` to disable application log rotation management
 - `ZUI_LOG_MAXFILES`: The maximum number of files to keep in the log directory, if you add `d` suffix this will set the number of days to keep logs. Default is `7d`.

@@ -1,0 +1,108 @@
+[
+	{
+		"sceneid": 1,
+		"label": "Movie Night",
+		"values": [
+			{
+				"id": "2-38-0-targetValue",
+				"nodeId": 2,
+				"commandClass": 38,
+				"commandClassName": "Multilevel Switch",
+				"endpoint": 0,
+				"property": "targetValue",
+				"propertyName": "targetValue",
+				"type": "number",
+				"readable": true,
+				"writeable": true,
+				"label": "Target value",
+				"stateless": false,
+				"min": 0,
+				"max": 99,
+				"list": false,
+				"newValue": 15,
+				"value": 20,
+				"timeout": 0
+			},
+			{
+				"id": "8-37-0-targetValue",
+				"nodeId": 8,
+				"commandClass": 37,
+				"commandClassName": "Binary Switch",
+				"endpoint": 0,
+				"property": "targetValue",
+				"propertyName": "targetValue",
+				"type": "boolean",
+				"readable": true,
+				"writeable": true,
+				"label": "Target value",
+				"stateless": false,
+				"list": false,
+				"newValue": false,
+				"value": false,
+				"timeout": 0
+			},
+			{
+				"id": "5-67-0-setpoint-1",
+				"nodeId": 5,
+				"commandClass": 67,
+				"commandClassName": "Thermostat Setpoint",
+				"endpoint": 0,
+				"property": "setpoint",
+				"propertyKey": 1,
+				"propertyName": "setpoint",
+				"propertyKeyName": "Heating",
+				"type": "number",
+				"readable": true,
+				"writeable": true,
+				"label": "Heating",
+				"stateless": false,
+				"list": false,
+				"newValue": 19,
+				"value": 21,
+				"timeout": 0
+			}
+		]
+	},
+	{
+		"sceneid": 2,
+		"label": "Goodnight",
+		"values": [
+			{
+				"id": "11-37-0-targetValue",
+				"nodeId": 11,
+				"commandClass": 37,
+				"commandClassName": "Binary Switch",
+				"endpoint": 0,
+				"property": "targetValue",
+				"propertyName": "targetValue",
+				"type": "boolean",
+				"readable": true,
+				"writeable": true,
+				"label": "Target value",
+				"stateless": false,
+				"list": false,
+				"newValue": false,
+				"value": false,
+				"timeout": 0
+			},
+			{
+				"id": "4-98-0-targetMode",
+				"nodeId": 4,
+				"commandClass": 98,
+				"commandClassName": "Door Lock",
+				"endpoint": 0,
+				"property": "targetMode",
+				"propertyName": "targetMode",
+				"type": "number",
+				"readable": true,
+				"writeable": true,
+				"label": "Target mode",
+				"stateless": false,
+				"list": true,
+				"newValue": 255,
+				"value": 255,
+				"timeout": 0
+			}
+		]
+	}
+]
