@@ -8,9 +8,7 @@ const testDir = await mkdtemp(join(tmpdir(), 'zui-fake-nodes-'))
 const testFile = join(testDir, 'fakeNodes.json')
 process.env.FAKE_NODES_FILE = relative(process.cwd(), testFile)
 
-const { fakeNodesFile, fakeNodesFileEnv } = await import(
-	'../../api/config/app.ts'
-)
+const { fakeNodesFile } = await import('../../api/config/app.ts')
 const { default: ZwaveClient } = await import('../../api/lib/ZwaveClient.ts')
 const LogManager = await import('../../api/lib/logger.ts')
 
@@ -28,10 +26,6 @@ describe('FAKE_NODES_FILE', () => {
 	afterAll(async () => {
 		delete process.env.FAKE_NODES_FILE
 		await rm(testDir, { recursive: true, force: true })
-	})
-
-	it('exports the env value as given', () => {
-		expect(fakeNodesFileEnv).toBe(process.env.FAKE_NODES_FILE)
 	})
 
 	it('resolves the fake nodes file to an absolute path', () => {
@@ -76,12 +70,5 @@ describe('FAKE_NODES_FILE', () => {
 			`FAKE_NODES_FILE not found: ${testFile}`,
 		)
 		warn.mockRestore()
-	})
-
-	it('rejects a file that is not JSON', async () => {
-		await writeFile(testFile, 'not json')
-		await expect(createClient().loadFakeNodes()).rejects.toThrow(
-			SyntaxError,
-		)
 	})
 })

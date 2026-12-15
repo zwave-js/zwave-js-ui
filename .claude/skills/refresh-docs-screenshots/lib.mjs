@@ -72,17 +72,15 @@ export function paddedClip(box, pad) {
 	}
 }
 
-export const PREACTION_TYPES = ['wait', 'click', 'settle', 'exec']
-
 /**
- * The type of a preAction (its one key), so a manifest typo fails before the
- * app starts.
+ * Throws unless the preAction has exactly one key, one of `types`, so a
+ * manifest typo fails before the app starts.
  * @param {Record<string, unknown>} action
+ * @param {string[]} types
  */
-export function preActionType(action) {
+export function assertPreAction(action, types) {
 	const [type, ...rest] = Object.keys(action)
-	if (rest.length || !PREACTION_TYPES.includes(type)) {
+	if (rest.length || !types.includes(type)) {
 		throw new Error(`unknown preAction: ${JSON.stringify(action)}`)
 	}
-	return type
 }

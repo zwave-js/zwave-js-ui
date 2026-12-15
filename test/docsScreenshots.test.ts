@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
 	paddedClip,
 	parseArgs,
-	preActionType,
+	assertPreAction,
 	selectEntries,
 } from '../.claude/skills/refresh-docs-screenshots/lib.mjs'
 
@@ -49,18 +49,20 @@ describe('refresh-docs-screenshots', () => {
 		})
 	})
 
-	describe('preActionType()', () => {
-		it('returns the action key', () => {
-			expect(preActionType({ wait: '.x' })).toBe('wait')
+	describe('assertPreAction()', () => {
+		const types = ['wait', 'settle']
+
+		it('accepts one known key', () => {
+			expect(() => assertPreAction({ wait: '.x' }, types)).not.toThrow()
 		})
 
 		it('rejects typos and actions with two keys', () => {
-			expect(() => preActionType({ clik: '.x' })).toThrow(
+			expect(() => assertPreAction({ wiat: '.x' }, types)).toThrow(
 				'unknown preAction',
 			)
-			expect(() => preActionType({ wait: '.x', settle: 1 })).toThrow(
-				'unknown preAction',
-			)
+			expect(() =>
+				assertPreAction({ wait: '.x', settle: 1 }, types),
+			).toThrow('unknown preAction')
 		})
 	})
 

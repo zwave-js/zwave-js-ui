@@ -78,7 +78,7 @@
 				{ "settle": 600 },
 				{ "click": "#properties button:has-text('Diagnose')" },
 				{ "wait": ".v-overlay--active.v-dialog" },
-				{ "exec": "const r = __seed.routeHealth; const d = __findComponent((c) => typeof c?.checkHealth === 'function' && c.activeNode); Object.assign(d, r.dialog, { targetNode: d.nodes.find((n) => n.id === r.targetNode) });" },
+				{ "exec": "__showRouteHealth(__seed.routeHealth);" },
 				{ "settle": 1000 }
 			]
 		},

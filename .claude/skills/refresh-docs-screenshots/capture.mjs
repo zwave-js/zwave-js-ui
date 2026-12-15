@@ -16,7 +16,7 @@ import {
 	entryName,
 	paddedClip,
 	parseArgs,
-	preActionType,
+	assertPreAction,
 	selectEntries,
 } from './lib.mjs'
 
@@ -61,7 +61,10 @@ function readOptions() {
 		}
 		const manifest = JSON.parse(readFileSync(MANIFEST_PATH, 'utf8'))
 		const entries = selectEntries(manifest.entries, args.only)
-		for (const e of entries) (e.preActions || []).forEach(preActionType)
+		const types = Object.keys(ACTIONS)
+		for (const e of entries) {
+			for (const a of e.preActions || []) assertPreAction(a, types)
+		}
 		return {
 			...args,
 			entries,
@@ -86,6 +89,7 @@ async function main(options) {
 
 	await startApp(app)
 
+	// the children keep the process alive until Ctrl+C
 	if (options.serve) {
 		console.log('Serving, press Ctrl+C to stop')
 		return
@@ -178,6 +182,12 @@ async function startBackend(app, mockPort, httpPort) {
 		'backend',
 		['--experimental-strip-types', 'api/bin/www.ts'],
 		{
+			// a developer's .env.app or shell could point these elsewhere
+			ZWAVE_PORT: '',
+			HTTPS: '',
+			BASE_PATH: '',
+			ZUI_NO_CONSOLE: '',
+			ZWAVE_EXTERNAL_SETTINGS: '',
 			STORE_DIR: storeDir,
 			HOST: '127.0.0.1',
 			PORT: String(httpPort),
@@ -265,8 +275,8 @@ async function waitForOutput(child, text, timeout, failOn = []) {
 	const fail = (why, shown) =>
 		new Error(`${name} ${why}:\n${shown.join('\n')}`)
 	while (!child.output.includes(text)) {
-		const failed = lines().find((l) => failOn.some((f) => l.includes(f)))
-		if (failed) throw fail('failed', [failed])
+		const errorLine = lines().find((l) => failOn.some((f) => l.includes(f)))
+		if (errorLine) throw fail('failed', [errorLine])
 		if (proc.exitCode !== null || proc.signalCode !== null)
 			throw fail(
 				`exited (${proc.exitCode ?? proc.signalCode})`,
@@ -292,11 +302,13 @@ function freePort() {
 	})
 }
 
-// Functions that run in the page, by the global name `exec` preActions use
+// Functions that run in the page, by the global name `exec` preActions use.
+// They are copied in as source, so they call each other by function name.
 const PAGE_HELPERS = {
 	__findComponent: findComponent,
 	__openNode: openNode,
 	__writeDebugLog: writeDebugLog,
+	__showRouteHealth: showRouteHealth,
 	__store: pageStore,
 }
 
@@ -406,6 +418,17 @@ for (const l of ${JSON.stringify(lines)}) {
 	view.debug.splice(0, view.debug.findIndex(has(firstLine(lines[0]))))
 }
 
+// Runs in the page: fills the health check dialog with a finished Route check,
+// since fake nodes can't run one
+function showRouteHealth({ targetNode, dialog }) {
+	const d = findComponent(
+		(c) => typeof c?.checkHealth === 'function' && c.activeNode,
+	)
+	Object.assign(d, dialog, {
+		targetNode: d.nodes.find((n) => n.id === targetNode),
+	})
+}
+
 // vue-router runs in hash mode; toasts are hidden so none leak into a shot
 async function gotoRoute(page, url) {
 	await page.goto(url, {
@@ -442,7 +465,7 @@ const ACTIONS = {
 }
 
 async function runAction(page, action) {
-	const type = preActionType(action)
+	const [type] = Object.keys(action)
 	await ACTIONS[type](page, action[type])
 }
 

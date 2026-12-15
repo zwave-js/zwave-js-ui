@@ -58,7 +58,7 @@ Helpers available to `exec`:
 - `__openNode(id)`: opens a node's panel on the mesh, the same way a click on it does. Canvas clicks don't work here: the graph layout is different on every run. The mesh entries open node 4, the lock behind repeater node 2, so the route health check has a real route to show.
 - `__writeDebugLog(__seed.debugLog)`: logs the lines from `seed/debug-log.json` through the backend's own loggers (with the driver function API), so the Debug page renders them like real logs.
 - `__seed.devices`: the devices from `seed/gateway.json`. The driver only lists devices it interviewed, so the Settings entries set `__store().devices = __seed.devices` before they open the gateway values.
-- `__seed.routeHealth`: the finished Route check from `seed/route-health.json`. Fake nodes can't run a health check, so the `route_health_result` entry sets it on the dialog.
+- `__showRouteHealth(__seed.routeHealth)`: fills the open health check dialog with the finished Route check from `seed/route-health.json`. Fake nodes can't run a health check.
 
 Toasts are hidden with CSS on every page, so they never show in a shot.
 
