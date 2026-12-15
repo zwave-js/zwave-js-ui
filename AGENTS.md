@@ -17,7 +17,8 @@ Node.js version: see `.nvmrc` (`engines.node` in `package.json` is the minimum).
 
 ```bash
 npm ci                 # install dependencies
-npm run fake-stick     # mock Z-Wave controller on tcp://localhost:5555 (config: server_config.js)
+npm run fake-stick       # mock Z-Wave controller on tcp://localhost:5555, single node (mock-server/002-window-covering-pinned.cjs)
+npm run fake-stick:fleet # same, with the 31-node demo fleet (every .cjs in mock-server/); use it for UI work and screenshots
 npm run dev:settings   # write store/settings.json for the mock stick (--mqtt keeps MQTT on, --force overwrites)
 npm run dev:server     # backend dev server on :8091 (nodemon, debugger on :7004)
 npm run dev            # frontend dev server on :8092, proxies the API to :8091 (needs build:server once, see below)
@@ -54,7 +55,7 @@ Follow [`AI_POLICY.md`](AI_POLICY.md): a human must review and be able to explai
   - `feat: bump zwave-js@15.34.1`
 - Make small, focused commits, one logical change each, not one big commit at the end.
 - PR descriptions say what changed and why, and reference issues (`Fixes #1234`).
-- PRs that change the UI (`src/**`) include screenshots in the description: before and after for visual changes, a GIF for interactions (dialogs, drag and drop, multi-step flows). Capture them from the running app with the mock stick (see "Before every commit"). If you can't upload images, say so in the PR and list the screens to capture, so a maintainer can add them.
+- PRs that change the UI (`src/**`) include screenshots in the description: before and after for visual changes, a GIF for interactions (dialogs, drag and drop, multi-step flows). Capture them from the running app with `npm run fake-stick:fleet`, so the UI shows realistic devices (see "Before every commit"). If you can't upload images, say so in the PR and list the screens to capture, so a maintainer can add them.
 - Don't edit `CHANGELOG.md`. It is generated from commit messages at release time.
 
 ## Code quality
