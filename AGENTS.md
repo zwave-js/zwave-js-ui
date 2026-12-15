@@ -47,7 +47,7 @@ Never commit build output or runtime data: `dist/`, `server/`, `build/`, `store/
   - `feat(ui): add device configuration panel`
   - `fix(api): resolve connection timeout`
   - `docs: update installation instructions`
-  - `chore(deps): bump zwave-js to 15.x.y`
+  - `feat: bump zwave-js@15.34.1`
 - Make small, focused commits, one logical change each, not one big commit at the end.
 - PR descriptions say what changed and why, and reference issues (`Fixes #1234`).
 
@@ -70,7 +70,7 @@ User-facing changes ship with their docs in the same PR. Docs live in `docs/` (D
 
 - Vitest, `environment: 'node'`, no globals: import `describe`, `it`, `expect`, `vi` from `vitest` in every test file.
 - Backend tests: `test/lib/**/*.test.ts`. Frontend tests: next to the module, `src/**/*.test.{js,ts}`.
-- The existing suite uses chai-style asserts (`expect(x).to.equal(y)`). Jest-style (`toBe`, `toEqual`) also works and is preferred for new tests.
+- Both assertion styles are in use: chai-style (`expect(x).to.equal(y)`) and jest-style (`toBe`, `toEqual`). Prefer jest-style in new tests.
 - Mock Z-Wave and MQTT. Test both the success and the error path.
 
 ## Answering issues and discussions

@@ -22,7 +22,7 @@ src/
 - **Vue 3 Options API.** Every component uses `export default { ... }`; there is no `<script setup>`. Keep it that way.
 - **Vuetify 3** components and props only (no Vuetify 2 names). If a Vuetify MCP server is available, check component APIs there before using them.
 - **Pinia** for state (`useBaseStore` in `src/stores/base.js`) through `mapState` / `mapActions`. No Vuex, no `$root.$emit` / `$root.$on` event bus.
-- **Reach `App.vue` through `InstancesMixin`:** `this.app.apiRequest(apiName, args)` calls a backend `ZwaveClient` API over Socket.IO, `this.app.confirm(...)` opens a dialog, `this.showSnackbar(text, level)` shows a toast.
+- **Reach `App.vue` through `InstancesMixin`:** `this.app.apiRequest(apiName, args)` calls a backend `ZwaveClient` API over Socket.IO, `this.app.confirm(...)` opens a dialog, `this.showSnackbar(text, color)` shows a toast.
 - **Global features go in `App.vue`** (notifications, session handling, persistent indicators), not in a page like `ControlPanel.vue`, so they work on every page.
 - **Lazy loading:** load heavy components with `defineAsyncComponent(() => import('./X.vue'))` and heavy libraries with `await import('lib')` when they are needed only sometimes.
 - **Shared code with the backend:** import from `@server/...` (for example `import { socketEvents } from '@server/lib/SocketEvents'`). The alias points to the compiled `server/` folder, so run `npm run build:server` first if it is missing or stale.
