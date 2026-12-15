@@ -747,6 +747,35 @@ describe('#ZwaveClient', () => {
 		})
 	})
 
+	describe('#getNodeNeighbors()', () => {
+		let client: ZwaveClient
+		let getNodeNeighbors: ReturnType<typeof vi.fn>
+
+		beforeEach(() => {
+			getNodeNeighbors = vi.fn().mockResolvedValue([1, 3])
+			client = Object.create(ZwaveClient.prototype) as ZwaveClient
+			client['_driverReady'] = true
+			client['_nodes'] = new Map()
+			client['_driver'] = {
+				controller: {
+					nodes: new Map([[2, { protocol: Protocols.ZWave }]]),
+					getNodeNeighbors,
+				},
+			} as any
+			client['logNode'] = vi.fn()
+		})
+
+		it('returns no neighbors for a node the driver does not know', async () => {
+			expect(await client.getNodeNeighbors(9)).to.deep.equal([])
+			expect(getNodeNeighbors).not.toHaveBeenCalled()
+		})
+
+		it('asks the controller for a known node', async () => {
+			expect(await client.getNodeNeighbors(2)).to.deep.equal([1, 3])
+			expect(getNodeNeighbors).toHaveBeenCalledWith(2)
+		})
+	})
+
 	describe('#scheduled checks', () => {
 		const clients: ZwaveClient[] = []
 
