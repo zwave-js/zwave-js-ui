@@ -78,6 +78,7 @@
 	},
 	{
 		"id": 3,
+		"protocol": 0,
 		"name": "Hallway: Motion Sensor",
 		"loc": "Hallway",
 		"manufacturerId": 271,
@@ -143,6 +144,7 @@
 	},
 	{
 		"id": 4,
+		"protocol": 0,
 		"name": "Front Door: Lock",
 		"loc": "Entrance",
 		"manufacturerId": 305,
@@ -242,6 +244,7 @@
 	},
 	{
 		"id": 5,
+		"protocol": 0,
 		"name": "Living Room: Thermostat",
 		"loc": "Living Room",
 		"manufacturerId": 57,
@@ -297,6 +300,7 @@
 	},
 	{
 		"id": 6,
+		"protocol": 0,
 		"name": "Garage: Door Sensor",
 		"loc": "Garage",
 		"manufacturerId": 271,
@@ -350,6 +354,7 @@
 	},
 	{
 		"id": 7,
+		"protocol": 0,
 		"name": "Patio: RGB Bulb",
 		"loc": "Patio",
 		"manufacturerId": 305,
@@ -399,6 +404,7 @@
 	},
 	{
 		"id": 8,
+		"protocol": 0,
 		"name": "Bedroom: Switch",
 		"loc": "Bedroom",
 		"manufacturerId": 99,
@@ -447,6 +453,7 @@
 	},
 	{
 		"id": 9,
+		"protocol": 0,
 		"name": "Unknown Device",
 		"loc": "",
 		"manufacturerId": 0,
@@ -495,6 +502,7 @@
 	},
 	{
 		"id": 10,
+		"protocol": 0,
 		"name": "Office: Smoke Detector",
 		"loc": "Office",
 		"manufacturerId": 271,
@@ -547,6 +555,7 @@
 	},
 	{
 		"id": 11,
+		"protocol": 0,
 		"name": "Kitchen: Smart Plug",
 		"loc": "Kitchen",
 		"manufacturerId": 271,

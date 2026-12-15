@@ -86,7 +86,9 @@ void main()
 async function main() {
 	for (const sig of ['SIGINT', 'SIGTERM']) {
 		process.once(sig, () => {
-			void cleanup().then(() => process.exit(130))
+			void cleanup().then(() =>
+				process.exit(sig === 'SIGINT' ? 130 : 143),
+			)
 		})
 	}
 
@@ -189,7 +191,7 @@ async function startStack() {
 			tmp,
 		)
 		children.push(backend)
-		await waitForHttp(baseUrl, 60000)
+		// the `Loaded N fake nodes from` line in ZwaveClient.loadFakeNodes
 		await waitForOutput(backend, 'fake nodes from', 60000)
 	} catch (e) {
 		await stop({ keepLogs: true })
@@ -271,19 +273,6 @@ async function waitForOutput(child, text, timeout) {
 	}
 }
 
-async function waitForHttp(url, timeout) {
-	const end = Date.now() + timeout
-	while (Date.now() < end) {
-		try {
-			if ((await fetch(url)).ok) return
-		} catch {
-			// not listening yet
-		}
-		await sleep(500)
-	}
-	throw new Error(`${url} did not answer within ${timeout}ms`)
-}
-
 function freePort() {
 	return new Promise((resolve, reject) => {
 		const server = createServer()
@@ -346,16 +335,16 @@ function pageStore() {
 
 // Runs in the page: first mounted component whose proxy matches (production builds don't set app._instance)
 function findComponent(match) {
-	const stack = [document.querySelector('#app')?._vnode]
-	while (stack.length) {
-		const vnode = stack.pop()
+	const pending = [document.querySelector('#app')?._vnode]
+	while (pending.length) {
+		const vnode = pending.pop()
 		if (!vnode) continue
 		if (vnode.component) {
 			if (match(vnode.component.proxy)) return vnode.component.proxy
-			stack.push(vnode.component.subTree)
+			pending.push(vnode.component.subTree)
 		}
-		if (Array.isArray(vnode.children)) stack.push(...vnode.children)
-		if (vnode.suspense) stack.push(vnode.suspense.activeBranch)
+		if (Array.isArray(vnode.children)) pending.push(...vnode.children)
+		if (vnode.suspense) pending.push(vnode.suspense.activeBranch)
 	}
 }
 
