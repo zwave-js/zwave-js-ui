@@ -12,8 +12,8 @@ module.exports.default = {
 		{
 			id: 21,
 			capabilities: {
-				genericDeviceClass: 0x11,
-				specificDeviceClass: 0x06,
+				genericDeviceClass: 0x11, // Multilevel Switch
+				specificDeviceClass: 0x06, // Motor Control Class B
 				commandClasses: [
 					{ ccId: CommandClasses.Version, version: 3 },
 					CommandClasses['Manufacturer Specific'],
@@ -35,8 +35,8 @@ module.exports.default = {
 		{
 			id: 22,
 			capabilities: {
-				genericDeviceClass: 0x09,
-				specificDeviceClass: 0x01,
+				genericDeviceClass: 0x09, // Window Covering
+				specificDeviceClass: 0x01, // Simple Window Covering Control
 				commandClasses: [
 					{ ccId: CommandClasses.Version, version: 3 },
 					CommandClasses['Manufacturer Specific'],
@@ -60,8 +60,8 @@ module.exports.default = {
 		{
 			id: 23,
 			capabilities: {
-				genericDeviceClass: 0x10,
-				specificDeviceClass: 0x01,
+				genericDeviceClass: 0x10, // Binary Switch
+				specificDeviceClass: 0x01, // Binary Power Switch
 				commandClasses: [
 					{ ccId: CommandClasses.Version, version: 3 },
 					CommandClasses['Manufacturer Specific'],

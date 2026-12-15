@@ -1,9 +1,6 @@
 // @ts-check
-// Workaround for https://github.com/zwave-js/zwave-js/issues/9621: the mock
-// server hands raw TCP chunks to the mock controller, which crashes when an
-// ACK and the next frame arrive in one chunk. The fleet's traffic hits this
-// within a minute. Remove this file once a zwave-js release fixes it.
-// Only `fake-stick:fleet` loads it; `fake-stick` (e2e) runs without it.
+// Workaround for https://github.com/zwave-js/zwave-js/issues/9621: split TCP
+// chunks that hold an ACK plus the next frame. Remove once zwave-js fixes it.
 const { MessageHeaders } = require('@zwave-js/serial')
 
 /** @type {Uint8Array} */

@@ -11,8 +11,8 @@ module.exports.default = {
 		{
 			id: 3,
 			capabilities: {
-				genericDeviceClass: 0x10,
-				specificDeviceClass: 0x01,
+				genericDeviceClass: 0x10, // Binary Switch
+				specificDeviceClass: 0x01, // Binary Power Switch
 				commandClasses: [
 					{ ccId: CommandClasses.Version, version: 3 },
 					CommandClasses['Manufacturer Specific'],
@@ -33,8 +33,8 @@ module.exports.default = {
 		{
 			id: 4,
 			capabilities: {
-				genericDeviceClass: 0x10,
-				specificDeviceClass: 0x01,
+				genericDeviceClass: 0x10, // Binary Switch
+				specificDeviceClass: 0x01, // Binary Power Switch
 				commandClasses: [
 					{ ccId: CommandClasses.Version, version: 3 },
 					CommandClasses['Manufacturer Specific'],
@@ -63,8 +63,8 @@ module.exports.default = {
 		{
 			id: 5,
 			capabilities: {
-				genericDeviceClass: 0x11,
-				specificDeviceClass: 0x01,
+				genericDeviceClass: 0x11, // Multilevel Switch
+				specificDeviceClass: 0x01, // Multilevel Power Switch
 				commandClasses: [
 					{ ccId: CommandClasses.Version, version: 3 },
 					CommandClasses['Manufacturer Specific'],
@@ -86,8 +86,8 @@ module.exports.default = {
 		{
 			id: 6,
 			capabilities: {
-				genericDeviceClass: 0x11,
-				specificDeviceClass: 0x01,
+				genericDeviceClass: 0x11, // Multilevel Switch
+				specificDeviceClass: 0x01, // Multilevel Power Switch
 				commandClasses: [
 					{ ccId: CommandClasses.Version, version: 3 },
 					CommandClasses['Manufacturer Specific'],
@@ -117,8 +117,8 @@ module.exports.default = {
 		{
 			id: 7,
 			capabilities: {
-				genericDeviceClass: 0x11,
-				specificDeviceClass: 0x01,
+				genericDeviceClass: 0x11, // Multilevel Switch
+				specificDeviceClass: 0x01, // Multilevel Power Switch
 				commandClasses: [
 					{ ccId: CommandClasses.Version, version: 3 },
 					CommandClasses['Manufacturer Specific'],
@@ -149,8 +149,8 @@ module.exports.default = {
 		{
 			id: 8,
 			capabilities: {
-				genericDeviceClass: 0x11,
-				specificDeviceClass: 0x01,
+				genericDeviceClass: 0x11, // Multilevel Switch
+				specificDeviceClass: 0x01, // Multilevel Power Switch
 				commandClasses: [
 					{ ccId: CommandClasses.Version, version: 3 },
 					CommandClasses['Manufacturer Specific'],
@@ -182,8 +182,8 @@ module.exports.default = {
 		{
 			id: 9,
 			capabilities: {
-				genericDeviceClass: 0x11,
-				specificDeviceClass: 0x08,
+				genericDeviceClass: 0x11, // Multilevel Switch
+				specificDeviceClass: 0x08, // Fan Switch
 				commandClasses: [
 					{ ccId: CommandClasses.Version, version: 3 },
 					CommandClasses['Manufacturer Specific'],

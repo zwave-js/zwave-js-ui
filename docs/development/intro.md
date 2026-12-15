@@ -2,7 +2,7 @@
 
 Developers who wants to debug the application have to open two terminals.
 
-To run without a real Z-Wave stick, run `npm run dev:settings` and `npm run build:server` once, then start a mock controller with `npm run fake-stick`. `dev:settings` writes a `store/settings.json` that points at the mock stick (pass `-- --force` to overwrite an existing one, `-- --mqtt` to keep MQTT enabled).
+To run without a real Z-Wave stick, run `npm run dev:settings` and `npm run build:server` once, then start a mock controller with `npm run fake-stick`. `dev:settings` writes a `store/settings.json` that points at the mock stick (pass `-- --force` to overwrite an existing one, `-- --mqtt` to keep MQTT enabled). For UI work and screenshots, run `npm run fake-stick:fleet` instead: it starts the same mock controller with the demo devices in `mock-server/`.
 
 In first terminal run `npm run dev` to start webpack-dev for front-end developing and hot reloading at <http://localhost:8092>
 (**THE PORT FOR DEVELOPING IS 8092**)

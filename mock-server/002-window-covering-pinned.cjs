@@ -14,8 +14,8 @@ module.exports.default = {
 		{
 			id: 2,
 			capabilities: {
-				genericDeviceClass: 0x09,
-				specificDeviceClass: 0x01,
+				genericDeviceClass: 0x09, // Window Covering
+				specificDeviceClass: 0x01, // Simple Window Covering Control
 				commandClasses: [
 					{ ccId: CommandClasses.Version, version: 3 },
 					CommandClasses['Manufacturer Specific'],

@@ -6,8 +6,8 @@ const { RateType, SwitchType } = require('zwave-js')
 
 // Factories give each endpoint a fresh object.
 const binarySwitchEndpoint = () => ({
-	genericDeviceClass: 0x10,
-	specificDeviceClass: 0x01,
+	genericDeviceClass: 0x10, // Binary Switch
+	specificDeviceClass: 0x01, // Binary Power Switch
 	commandClasses: [
 		ccCaps({
 			ccId: CommandClasses['Binary Switch'],
@@ -26,8 +26,8 @@ const binarySwitchEndpoint = () => ({
 })
 
 const dimmerEndpoint = () => ({
-	genericDeviceClass: 0x11,
-	specificDeviceClass: 0x01,
+	genericDeviceClass: 0x11, // Multilevel Switch
+	specificDeviceClass: 0x01, // Multilevel Power Switch
 	commandClasses: [
 		ccCaps({
 			ccId: CommandClasses['Multilevel Switch'],
@@ -45,8 +45,8 @@ module.exports.default = {
 		{
 			id: 27,
 			capabilities: {
-				genericDeviceClass: 0x10,
-				specificDeviceClass: 0x01,
+				genericDeviceClass: 0x10, // Binary Switch
+				specificDeviceClass: 0x01, // Binary Power Switch
 				commandClasses: [
 					{ ccId: CommandClasses.Version, version: 3 },
 					CommandClasses['Manufacturer Specific'],
@@ -74,8 +74,8 @@ module.exports.default = {
 		{
 			id: 28,
 			capabilities: {
-				genericDeviceClass: 0x11,
-				specificDeviceClass: 0x01,
+				genericDeviceClass: 0x11, // Multilevel Switch
+				specificDeviceClass: 0x01, // Multilevel Power Switch
 				commandClasses: [
 					{ ccId: CommandClasses.Version, version: 3 },
 					CommandClasses['Manufacturer Specific'],

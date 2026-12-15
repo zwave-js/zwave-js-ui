@@ -1,6 +1,8 @@
 // @ts-check
 // Misc devices: siren (Sound Switch), status indicator, scene controller,
 // and a configurable-parameters device for the Configuration UI.
+// Battery and Central Scene have no mock responder in zwave-js yet, so battery
+// levels and scenes stay empty.
 const { CommandClasses } = require('@zwave-js/core')
 const { ccCaps } = require('@zwave-js/testing')
 
@@ -11,8 +13,8 @@ module.exports.default = {
 		{
 			id: 29,
 			capabilities: {
-				genericDeviceClass: 0x10,
-				specificDeviceClass: 0x01,
+				genericDeviceClass: 0x10, // Binary Switch
+				specificDeviceClass: 0x01, // Binary Power Switch
 				commandClasses: [
 					{ ccId: CommandClasses.Version, version: 3 },
 					CommandClasses['Manufacturer Specific'],
@@ -40,8 +42,8 @@ module.exports.default = {
 		{
 			id: 30,
 			capabilities: {
-				genericDeviceClass: 0x10,
-				specificDeviceClass: 0x01,
+				genericDeviceClass: 0x10, // Binary Switch
+				specificDeviceClass: 0x01, // Binary Power Switch
 				commandClasses: [
 					{ ccId: CommandClasses.Version, version: 3 },
 					CommandClasses['Manufacturer Specific'],
@@ -65,8 +67,8 @@ module.exports.default = {
 		{
 			id: 31,
 			capabilities: {
-				genericDeviceClass: 0x18,
-				specificDeviceClass: 0x01,
+				genericDeviceClass: 0x18, // Wall Controller
+				specificDeviceClass: 0x01, // Basic Wall Controller
 				commandClasses: [
 					{ ccId: CommandClasses.Version, version: 3 },
 					CommandClasses['Manufacturer Specific'],
@@ -84,8 +86,8 @@ module.exports.default = {
 		{
 			id: 32,
 			capabilities: {
-				genericDeviceClass: 0x10,
-				specificDeviceClass: 0x01,
+				genericDeviceClass: 0x10, // Binary Switch
+				specificDeviceClass: 0x01, // Binary Power Switch
 				commandClasses: [
 					{ ccId: CommandClasses.Version, version: 3 },
 					CommandClasses['Manufacturer Specific'],

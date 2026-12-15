@@ -1,5 +1,6 @@
 // @ts-check
 // Notification-based safety devices: motion, smoke, water leak, CO.
+// Battery has no mock responder in zwave-js yet, so battery levels stay empty.
 // Notification type IDs follow the Z-Wave spec:
 //   1 = Smoke alarm, 2 = CO alarm, 5 = Water alarm,
 //   6 = Access Control, 7 = Home Security
@@ -13,8 +14,8 @@ module.exports.default = {
 		{
 			id: 13,
 			capabilities: {
-				genericDeviceClass: 0x07,
-				specificDeviceClass: 0x01,
+				genericDeviceClass: 0x07, // Notification Sensor
+				specificDeviceClass: 0x01, // Notification Sensor
 				commandClasses: [
 					{ ccId: CommandClasses.Version, version: 3 },
 					CommandClasses['Manufacturer Specific'],
@@ -39,8 +40,8 @@ module.exports.default = {
 		{
 			id: 14,
 			capabilities: {
-				genericDeviceClass: 0x07,
-				specificDeviceClass: 0x01,
+				genericDeviceClass: 0x07, // Notification Sensor
+				specificDeviceClass: 0x01, // Notification Sensor
 				commandClasses: [
 					{ ccId: CommandClasses.Version, version: 3 },
 					CommandClasses['Manufacturer Specific'],
@@ -65,8 +66,8 @@ module.exports.default = {
 		{
 			id: 15,
 			capabilities: {
-				genericDeviceClass: 0x07,
-				specificDeviceClass: 0x01,
+				genericDeviceClass: 0x07, // Notification Sensor
+				specificDeviceClass: 0x01, // Notification Sensor
 				commandClasses: [
 					{ ccId: CommandClasses.Version, version: 3 },
 					CommandClasses['Manufacturer Specific'],
@@ -91,8 +92,8 @@ module.exports.default = {
 		{
 			id: 16,
 			capabilities: {
-				genericDeviceClass: 0x07,
-				specificDeviceClass: 0x01,
+				genericDeviceClass: 0x07, // Notification Sensor
+				specificDeviceClass: 0x01, // Notification Sensor
 				commandClasses: [
 					{ ccId: CommandClasses.Version, version: 3 },
 					CommandClasses['Manufacturer Specific'],

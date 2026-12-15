@@ -1,5 +1,6 @@
 // @ts-check
 // HVAC: a heating-only thermostat and a full HVAC thermostat with humidity.
+// Battery has no mock responder in zwave-js yet, so battery levels stay empty.
 const { CommandClasses } = require('@zwave-js/core')
 const { ccCaps } = require('@zwave-js/testing')
 const { ThermostatMode, ThermostatSetpointType } = require('zwave-js')
@@ -11,8 +12,8 @@ module.exports.default = {
 		{
 			id: 19,
 			capabilities: {
-				genericDeviceClass: 0x08,
-				specificDeviceClass: 0x01,
+				genericDeviceClass: 0x08, // Thermostat
+				specificDeviceClass: 0x01, // Heating Thermostat
 				commandClasses: [
 					{ ccId: CommandClasses.Version, version: 3 },
 					CommandClasses['Manufacturer Specific'],
@@ -49,8 +50,8 @@ module.exports.default = {
 		{
 			id: 20,
 			capabilities: {
-				genericDeviceClass: 0x08,
-				specificDeviceClass: 0x06,
+				genericDeviceClass: 0x08, // Thermostat
+				specificDeviceClass: 0x06, // General Thermostat V2
 				commandClasses: [
 					{ ccId: CommandClasses.Version, version: 3 },
 					CommandClasses['Manufacturer Specific'],

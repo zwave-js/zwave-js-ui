@@ -1,6 +1,7 @@
 // @ts-check
 // Door locks: a basic lock with User Code, and a keypad lock with full
 // User Code v2 + Schedule Entry Lock so the schedule UI has data to render.
+// Battery has no mock responder in zwave-js yet, so battery levels stay empty.
 const { CommandClasses } = require('@zwave-js/core')
 const { ccCaps } = require('@zwave-js/testing')
 const {
@@ -17,8 +18,8 @@ module.exports.default = {
 		{
 			id: 17,
 			capabilities: {
-				genericDeviceClass: 0x40,
-				specificDeviceClass: 0x01,
+				genericDeviceClass: 0x40, // Entry Control
+				specificDeviceClass: 0x01, // Door Lock
 				commandClasses: [
 					{ ccId: CommandClasses.Version, version: 3 },
 					CommandClasses['Manufacturer Specific'],
@@ -54,8 +55,8 @@ module.exports.default = {
 		{
 			id: 18,
 			capabilities: {
-				genericDeviceClass: 0x40,
-				specificDeviceClass: 0x03,
+				genericDeviceClass: 0x40, // Entry Control
+				specificDeviceClass: 0x03, // Secure Keypad Door Lock
 				commandClasses: [
 					{ ccId: CommandClasses.Version, version: 3 },
 					CommandClasses['Manufacturer Specific'],

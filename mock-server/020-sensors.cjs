@@ -1,5 +1,6 @@
 // @ts-check
 // Battery-powered sensors: door/window contact, temp/humidity, illuminance.
+// Battery has no mock responder in zwave-js yet, so battery levels stay empty.
 const { CommandClasses } = require('@zwave-js/core')
 const { ccCaps } = require('@zwave-js/testing')
 
@@ -10,8 +11,8 @@ module.exports.default = {
 		{
 			id: 10,
 			capabilities: {
-				genericDeviceClass: 0x20,
-				specificDeviceClass: 0x06,
+				genericDeviceClass: 0x20, // Binary Sensor
+				specificDeviceClass: 0x01, // Routing Binary Sensor
 				commandClasses: [
 					{ ccId: CommandClasses.Version, version: 3 },
 					CommandClasses['Manufacturer Specific'],
@@ -33,8 +34,8 @@ module.exports.default = {
 		{
 			id: 11,
 			capabilities: {
-				genericDeviceClass: 0x21,
-				specificDeviceClass: 0x01,
+				genericDeviceClass: 0x21, // Multilevel Sensor
+				specificDeviceClass: 0x01, // Routing Multilevel Sensor
 				commandClasses: [
 					{ ccId: CommandClasses.Version, version: 3 },
 					CommandClasses['Manufacturer Specific'],
@@ -59,8 +60,8 @@ module.exports.default = {
 		{
 			id: 12,
 			capabilities: {
-				genericDeviceClass: 0x21,
-				specificDeviceClass: 0x01,
+				genericDeviceClass: 0x21, // Multilevel Sensor
+				specificDeviceClass: 0x01, // Routing Multilevel Sensor
 				commandClasses: [
 					{ ccId: CommandClasses.Version, version: 3 },
 					CommandClasses['Manufacturer Specific'],

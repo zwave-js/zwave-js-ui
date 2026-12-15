@@ -12,8 +12,8 @@ module.exports.default = {
 		{
 			id: 24,
 			capabilities: {
-				genericDeviceClass: 0x31,
-				specificDeviceClass: 0x01,
+				genericDeviceClass: 0x31, // Meter
+				specificDeviceClass: 0x01, // Simple Meter
 				commandClasses: [
 					{ ccId: CommandClasses.Version, version: 3 },
 					CommandClasses['Manufacturer Specific'],
@@ -40,8 +40,8 @@ module.exports.default = {
 		{
 			id: 25,
 			capabilities: {
-				genericDeviceClass: 0x31,
-				specificDeviceClass: 0x03,
+				genericDeviceClass: 0x31, // Meter
+				specificDeviceClass: 0x03, // Simple Whole Home Meter
 				commandClasses: [
 					{ ccId: CommandClasses.Version, version: 3 },
 					CommandClasses['Manufacturer Specific'],
@@ -65,8 +65,8 @@ module.exports.default = {
 		{
 			id: 26,
 			capabilities: {
-				genericDeviceClass: 0x31,
-				specificDeviceClass: 0x01,
+				genericDeviceClass: 0x31, // Meter
+				specificDeviceClass: 0x01, // Simple Meter
 				commandClasses: [
 					{ ccId: CommandClasses.Version, version: 3 },
 					CommandClasses['Manufacturer Specific'],
