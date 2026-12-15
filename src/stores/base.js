@@ -9,10 +9,22 @@ import { manager, instances } from '../lib/instanceManager'
 import logger from '../lib/logger'
 
 import { Settings } from '../modules/Settings'
+import NodesLoad from '../lib/NodesLoad'
+import { fetchNodesList } from '../lib/nodesStream'
 
 const settings = new Settings(localStorage)
 
 const log = logger.get('Store:Base')
+
+/** How often streamed nodes are pushed to the store, in ms */
+const NODES_FLUSH_MS = 200
+
+/** The running node list load: { session: NodesLoad, controller } */
+let currentLoad = null
+
+/** Copies object args, as some actions change the objects they receive */
+const copyArgs = (args) =>
+	args.map((a) => (a && typeof a === 'object' ? { ...a } : a))
 
 const useBaseStore = defineStore('base', {
 	state: () => ({
@@ -24,6 +36,7 @@ const useBaseStore = defineStore('base', {
 		scales: [],
 		nodes: [],
 		nodesMap: new Map(),
+		nodesLoad: { state: 'idle', received: 0, total: 0 },
 		user: {},
 		tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
 		locale: undefined, // uses default browser locale
@@ -170,6 +183,10 @@ const useBaseStore = defineStore('base', {
 		},
 	}),
 	getters: {
+		/** True while the first nodes of a load have not arrived yet */
+		waitingForNodes() {
+			return this.nodesLoad.state === 'loading' && this.nodes.length === 0
+		},
 		controllerNode() {
 			return this.controllerId ? this.getNode(this.controllerId) : null
 		},
@@ -342,10 +359,136 @@ const useBaseStore = defineStore('base', {
 			this.nodes.splice(0, this.nodes.length)
 			this.nodesMap = new Map()
 		},
-		initNodes(nodes) {
-			this.resetNodes()
-			for (let i = 0; i < nodes.length; i++) {
-				this.updateNode(nodes[i])
+		/** Applies streamed nodes, then the events kept for each of them */
+		upsertNodes(nodes, session) {
+			for (const node of nodes) {
+				// the streamed node replaces the old copy: JSON leaves out
+				// the fields the server cleared meanwhile
+				const old = this.getNode(node.id)
+				if (old) {
+					for (const key of Object.keys(old)) {
+						if (!(key in node)) delete old[key]
+					}
+				}
+				this.updateNode(node)
+				this.replayNodeEvents(session.takeReplays(node.id))
+			}
+		},
+		replayNodeEvents(entries) {
+			for (const { action, args } of entries) {
+				const [data] = args
+				const node = this.getNode(data.nodeId ?? data.id)
+				// these two append, and the snapshot may already hold the entry
+				if (
+					action === 'addNodeEvent' &&
+					node?.eventsQueue?.some(
+						(e) =>
+							e.time === data.event.time &&
+							e.event === data.event.event,
+					)
+				) {
+					continue
+				}
+				if (
+					action === 'setStatistics' &&
+					data.bgRssi &&
+					node?.bgRSSIPoints?.some(
+						(p) => p.timestamp === data.bgRssi.timestamp,
+					)
+				) {
+					delete data.bgRssi
+				}
+				this[action](...args)
+			}
+		},
+		/**
+		 * Entry point for socket events that change a node. While the node
+		 * list loads, events for nodes not streamed yet are also kept and
+		 * replayed after the node's line (see NodesLoad).
+		 */
+		applyNodeEvent(nodeId, action, ...args) {
+			const session = currentLoad?.session
+			if (session?.isWaiting(nodeId)) {
+				session.keep(nodeId, action, copyArgs(args))
+				const [, isPartial] = args
+				const isFullNode = action === 'updateNode' && !isPartial
+				if (isFullNode) {
+					session.markReceivedFull(nodeId)
+				} else if (this.nodesMap.get(nodeId) === undefined) {
+					// nothing to update yet, the replay will do it
+					return
+				}
+			}
+			this[action](...args)
+		},
+		cancelNodesLoad() {
+			currentLoad?.controller.abort()
+			currentLoad = null
+			this.nodesLoad.state = 'idle'
+		},
+		/**
+		 * Loads the node list from the server, streamed. Nodes already in
+		 * the store are updated in place; the ones the server no longer has
+		 * are removed at the end. Starting a new load cancels the running one.
+		 * Throws on failure; an error with `code === 3` means auth failed.
+		 */
+		async loadNodes({ onMeta }) {
+			currentLoad?.controller.abort()
+			const load = {
+				session: new NodesLoad(),
+				controller: new AbortController(),
+			}
+			currentLoad = load
+			Object.assign(this.nodesLoad, {
+				state: 'loading',
+				received: 0,
+				total: 0,
+			})
+
+			let batch = []
+			let timer
+			const flush = () => {
+				clearTimeout(timer)
+				timer = undefined
+				if (currentLoad !== load) return
+				const nodes = batch
+				batch = []
+				this.upsertNodes(nodes, load.session)
+				this.nodesLoad.received += nodes.length
+			}
+
+			try {
+				await fetchNodesList({
+					signal: load.controller.signal,
+					onLine: (line) => {
+						if (line.type === 'meta') {
+							this.nodesLoad.total = line.total
+							onMeta(line)
+						} else if (line.type === 'node') {
+							batch.push(line.node)
+							// re-render a few times per second, not per node
+							if (!timer)
+								timer = setTimeout(flush, NODES_FLUSH_MS)
+						}
+					},
+				})
+
+				flush()
+				const stale = load.session.staleIds(this.nodes.map((n) => n.id))
+				for (const id of stale) {
+					this.removeNode({ id })
+				}
+				this.nodesLoad.state = 'done'
+			} catch (error) {
+				clearTimeout(timer)
+				// a newer load took over, or the load was cancelled
+				if (currentLoad !== load) return
+				// keep what arrived before the error
+				flush()
+				this.nodesLoad.state = 'error'
+				throw error
+			} finally {
+				if (currentLoad === load) currentLoad = null
 			}
 		},
 		removeNode(n) {

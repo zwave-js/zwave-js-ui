@@ -3,10 +3,11 @@ import loadProgressBar from '../lib/axios-progress-bar'
 import Router from '../router'
 import logger from '../lib/logger'
 import { download, extractFileNameFromResponse } from '../lib/utils'
+import { API_BASE_URL } from './baseUrl'
 
 const log = logger.get('ConfigApis')
 
-axios.defaults.baseURL = `./api`
+axios.defaults.baseURL = API_BASE_URL
 
 function responseHandler(response) {
 	log.debug('Response', response)

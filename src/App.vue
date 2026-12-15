@@ -411,8 +411,24 @@ import InstancesMixin from './mixins/InstancesMixin.js'
 import Logo from '@/components/Logo.vue'
 
 let socketQueue = []
+/** Bumped by each node reload, and by stopping them: older runs give up */
+let nodesReloadRun = 0
+let nodesRetryTimer
+/** Controller status events received, to tell if one beat the node list meta */
+let controllerEvents = 0
 
 const log = logger.get('App')
+
+/** Channels whose events change nodes, joined before the node list loads */
+const NODE_STATE_CHANNELS = ['controller', 'nodes', 'values', 'statistics']
+/** How long to wait for the node channels subscription, in ms */
+const NODES_SUBSCRIBE_TIMEOUT_MS = 10000
+/** Longest wait between two retries of a failed node list load, in ms */
+const NODES_RETRY_MAX_MS = 30000
+/** First wait before retrying a failed node list load, doubled each time, in ms */
+const NODES_RETRY_BASE_MS = 1000
+/** Error code of a request that failed authentication */
+const AUTH_FAILED_CODE = 3
 
 export default {
 	components: {
@@ -847,18 +863,13 @@ export default {
 		},
 		...mapActions(useBaseStore, [
 			'init',
-			'initNodes',
+			'loadNodes',
+			'cancelNodesLoad',
+			'applyNodeEvent',
 			'setAppInfo',
 			'setZnifferState',
 			'onUserLogged',
-			'updateValue',
-			'setValue',
-			'removeValue',
 			'setControllerStatus',
-			'setStatistics',
-			'addNodeEvent',
-			'updateNode',
-			'removeNode',
 			'setZnifferState',
 		]),
 		copyVersion() {
@@ -1323,23 +1334,72 @@ export default {
 				log.error(error)
 			}
 		},
-		onInit(data) {
-			this.setAppInfo(data.info)
+		/**
+		 * Applies the node list meta. `statusIsOlder` when a controller event
+		 * arrived during the load: the meta was built before it
+		 */
+		onStateMeta(data, statusIsOlder) {
+			if (data.info) this.setAppInfo(data.info)
 			this.setZnifferState(data.zniffer)
-			this.setControllerStatus({
-				error: data.error,
-				status: data.cntStatus,
-				inclusionState: data.inclusionState,
-			})
-			// convert node values in array
-			this.initNodes(data.nodes)
-
-			// Handle debug capture state persistence — only update when
-			// explicitly provided (server-pushed inits from ZwaveClient
-			// don't include this field, so avoid resetting it to undefined)
-			if (data.debugCaptureActive !== undefined) {
-				this.debugCaptureActive = data.debugCaptureActive
+			if (!statusIsOlder) {
+				this.setControllerStatus({
+					error: data.error,
+					status: data.cntStatus,
+					inclusionState: data.inclusionState,
+				})
 			}
+			this.debugCaptureActive = data.debugCaptureActive
+		},
+		async reloadNodes(attempt = 0) {
+			clearTimeout(nodesRetryTimer)
+			const run = ++nodesReloadRun
+			try {
+				// events sent while the list streams must reach this socket
+				await this.socket
+					.timeout(NODES_SUBSCRIBE_TIMEOUT_MS)
+					.emitWithAck(socketActions.subscribe, {
+						channels: NODE_STATE_CHANNELS,
+					})
+			} catch (error) {
+				log.warn('Node channels subscription not confirmed', error)
+			}
+			if (run !== nodesReloadRun) return
+
+			try {
+				const seen = controllerEvents
+				await this.loadNodes({
+					onMeta: (meta) =>
+						this.onStateMeta(meta, controllerEvents !== seen),
+				})
+			} catch (error) {
+				if (error.code === AUTH_FAILED_CODE) {
+					this.logout()
+					return
+				}
+				log.error('Error while loading nodes', error)
+				// a newer reload owns the retries
+				if (run !== nodesReloadRun) return
+				if (attempt === 0) {
+					this.showSnackbar(
+						`Error while loading nodes: ${error.message}. Retrying...`,
+						'error',
+					)
+				}
+				// on reconnect the connect handler loads them again
+				if (!this.socket?.connected) return
+				nodesRetryTimer = setTimeout(
+					() => this.reloadNodes(attempt + 1),
+					Math.min(
+						NODES_RETRY_MAX_MS,
+						NODES_RETRY_BASE_MS * 2 ** attempt,
+					),
+				)
+			}
+		},
+		stopNodesLoad() {
+			nodesReloadRun++
+			clearTimeout(nodesRetryTimer)
+			this.cancelNodesLoad()
 		},
 		async startSocket() {
 			if (
@@ -1385,10 +1445,7 @@ export default {
 			})
 
 			this.subscribeChannels([
-				'controller',
-				'nodes',
-				'values',
-				'statistics',
+				...NODE_STATE_CHANNELS,
 				'firmware',
 				'znifferState',
 			])
@@ -1397,11 +1454,7 @@ export default {
 				this.updateStatus('Connected', 'success')
 				log.info('Socket connected')
 
-				this.socket.emit(
-					socketActions.init,
-					true,
-					this.onInit.bind(this),
-				)
+				this.reloadNodes()
 
 				if (socketQueue.length > 0) {
 					socketQueue.forEach((item) => {
@@ -1461,40 +1514,54 @@ export default {
 				})
 			}
 
-			this.socket.on(socketEvents.init, this.onInit.bind(this))
+			this.socket.on(socketEvents.nodesReload, () => this.reloadNodes())
 
 			this.socket.on(socketEvents.info, this.setAppInfo.bind(this))
 
 			this.socket.on(socketEvents.connected, this.setAppInfo.bind(this))
-			this.socket.on(
-				socketEvents.controller,
-				this.setControllerStatus.bind(this),
-			)
+			this.socket.on(socketEvents.controller, (data) => {
+				controllerEvents++
+				this.setControllerStatus(data)
+			})
 
-			this.socket.on(socketEvents.nodeUpdated, this.updateNode.bind(this))
-			this.socket.on(socketEvents.nodeRemoved, this.removeNode.bind(this))
+			// node changes go through applyNodeEvent, which holds them back while the list loads
+			const onNodeEvent =
+				(action, getId) =>
+				(data, ...args) =>
+					this.applyNodeEvent(getId(data), action, data, ...args)
+			const byId = (data) => data.id
+			const byNodeId = (data) => data.nodeId
+
+			this.socket.on(
+				socketEvents.nodeUpdated,
+				onNodeEvent('updateNode', byId),
+			)
+			this.socket.on(
+				socketEvents.nodeRemoved,
+				onNodeEvent('removeNode', byId),
+			)
 			this.socket.on(socketEvents.nodeAdded, this.onNodeAdded.bind(this))
 
 			this.socket.on(
 				socketEvents.valueRemoved,
-				this.removeValue.bind(this),
+				onNodeEvent('removeValue', byNodeId),
 			)
 			this.socket.on(
 				socketEvents.valueUpdated,
-				this.updateValue.bind(this),
+				onNodeEvent('updateValue', byNodeId),
 			)
-
 			this.socket.on(
 				socketEvents.metadataUpdated,
-				this.setValue.bind(this),
+				onNodeEvent('setValue', byNodeId),
 			)
-
 			this.socket.on(
 				socketEvents.statistics,
-				this.setStatistics.bind(this),
+				onNodeEvent('setStatistics', byNodeId),
 			)
-
-			this.socket.on(socketEvents.nodeEvent, this.addNodeEvent.bind(this))
+			this.socket.on(
+				socketEvents.nodeEvent,
+				onNodeEvent('addNodeEvent', byNodeId),
+			)
 
 			this.socket.on(
 				socketEvents.grantSecurityClasses,
@@ -1516,6 +1583,7 @@ export default {
 			const user = Object.assign({}, this.user)
 			localStorage.setItem('user', JSON.stringify(user))
 			localStorage.removeItem('logged')
+			this.stopNodesLoad()
 
 			if (this.socket) {
 				this.socket.close()
@@ -1951,6 +2019,7 @@ export default {
 	},
 	beforeUnmount() {
 		this.unbindEvents()
+		this.stopNodesLoad()
 		if (this.socket) this.socket.close()
 	},
 }

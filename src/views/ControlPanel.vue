@@ -43,6 +43,32 @@
 					</v-col>
 				</v-row>
 			</v-expand-transition>
+			<v-progress-linear
+				v-if="
+					nodesLoad.state === 'error' ||
+					(nodesLoad.state === 'loading' && nodesLoad.total)
+				"
+				:model-value="
+					nodesLoad.total
+						? (nodesLoad.received / nodesLoad.total) * 100
+						: 0
+				"
+				:color="nodesLoad.state === 'error' ? 'error' : 'primary'"
+				height="20"
+				rounded
+				class="mb-2"
+			>
+				<small v-if="nodesLoad.state === 'error'">
+					Could not load the whole node list
+					<template v-if="nodesLoad.total">
+						({{ nodesLoad.received }} / {{ nodesLoad.total }})
+					</template>
+				</small>
+				<small v-else>
+					Loading nodes {{ nodesLoad.received }} /
+					{{ nodesLoad.total }}
+				</small>
+			</v-progress-linear>
 			<nodes-table
 				v-if="!compact"
 				class="pb-8"
@@ -118,6 +144,7 @@ export default {
 	computed: {
 		...mapState(useBaseStore, [
 			'nodes',
+			'nodesLoad',
 			'zwave',
 			'controllerNode',
 			'appInfo',
