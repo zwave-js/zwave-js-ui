@@ -568,7 +568,7 @@ export default {
 		async refreshNodeNeighbors() {
 			if (!this.node) return
 
-			// Passive refresh on open: on failure the cached neighbors stay
+			// On failure the cached neighbors stay
 			await this.app.apiRequest('getNodeNeighbors', [this.node.id], {
 				infoSnack: false,
 				errorSnack: false,
