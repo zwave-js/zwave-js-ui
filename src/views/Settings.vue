@@ -2672,6 +2672,7 @@ export default {
 			'initSettings',
 			'init',
 		]),
+		getValueTitle,
 		copyKeysZniffer() {
 			this.newZniffer.securityKeys = copy(this.newZwave.securityKeys)
 			this.newZniffer.securityKeysLongRange = copy(
@@ -2928,7 +2929,6 @@ export default {
 				this.editedIndex = -1
 			}, 300)
 		},
-		getValueTitle,
 		deviceNames(device) {
 			return deviceNameList(this.devices, device)
 		},

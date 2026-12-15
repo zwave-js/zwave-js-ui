@@ -420,6 +420,7 @@ export default {
 		}
 	},
 	methods: {
+		getValueTitle,
 		onDevicesChange(selectedIds) {
 			// one device is stored as a string, as before multi-device support
 			this.editedValue.device =
@@ -438,7 +439,6 @@ export default {
 				this.editedValue.value = undefined
 			}
 		},
-		getValueTitle,
 		highlighter(code) {
 			return highlight(code, languages.js) // returns html
 		},

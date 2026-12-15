@@ -34,6 +34,7 @@ describe('#getValueTitle()', () => {
 			'[38-1-currentValue] Current Value',
 		],
 		[{ id: '112-0-3' }, '[112-0-3] 112-0-3'],
+		[{ id: '112-0-3', label: '' }, '[112-0-3] 112-0-3'],
 	])('%o -> %s', (valueId, title) => {
 		expect(getValueTitle(valueId)).to.equal(title)
 	})
