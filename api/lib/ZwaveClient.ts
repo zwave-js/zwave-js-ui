@@ -2877,6 +2877,16 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 
 			const zwaveNode = this.getNode(nodeId)
 
+			// Undefined when the node was removed or is a fake UI-only node
+			if (!zwaveNode) {
+				this.logNode(
+					nodeId,
+					'warn',
+					`Error while getting neighbors, node not found`,
+				)
+				return []
+			}
+
 			if (zwaveNode.protocol === Protocols.ZWaveLongRange) {
 				return []
 			}

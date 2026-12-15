@@ -568,11 +568,11 @@ export default {
 		async refreshNodeNeighbors() {
 			if (!this.node) return
 
-			try {
-				await this.app.apiRequest('getNodeNeighbors', [this.node.id])
-			} catch (error) {
-				// Silent fail - neighbors will be shown from cached data
-			}
+			// On failure the cached neighbors stay
+			await this.app.apiRequest('getNodeNeighbors', [this.node.id], {
+				infoSnack: false,
+				errorSnack: false,
+			})
 		},
 		checkMove(evt) {
 			const { futureIndex } = evt.draggedContext
