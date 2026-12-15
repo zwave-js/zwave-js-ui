@@ -10,6 +10,7 @@ import { createServer } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { stripVTControlCharacters } from 'node:util'
 import {
 	USAGE,
 	entryName,
@@ -43,9 +44,14 @@ const readSeed = (file) =>
 // devices for the page (the driver only lists interviewed ones) and the
 // gateway values that use them
 const GATEWAY_SEED = readSeed('gateway.json')
-const DEBUG_LOG_SEED = readSeed('debug-log.json')
+// what `exec` preActions get as __seed
+const PAGE_SEED = {
+	devices: GATEWAY_SEED.devices,
+	debugLog: readSeed('debug-log.json'),
+	routeHealth: readSeed('route-health.json'),
+}
 
-// Exits on --help, --list or a bad argument
+// Exits on --help or a bad argument
 function readOptions() {
 	try {
 		const args = parseArgs(process.argv.slice(2))
@@ -54,10 +60,6 @@ function readOptions() {
 			process.exit(0)
 		}
 		const manifest = JSON.parse(readFileSync(MANIFEST_PATH, 'utf8'))
-		if (args.list) {
-			for (const e of manifest.entries) console.log(entryName(e.filename))
-			process.exit(0)
-		}
 		const entries = selectEntries(manifest.entries, args.only)
 		for (const e of entries) (e.preActions || []).forEach(preActionType)
 		return {
@@ -95,12 +97,13 @@ async function main(options) {
 	try {
 		browser = await chromium.launch()
 		for (const entry of entries) {
-			const error = await captureOne(browser, app, entry, options)
-			const status = error ? 'error' : options.dryRun ? 'dry-run' : 'ok'
-			console.log(`${status.padEnd(8)} ${entry.filename}`)
-			if (error) {
+			try {
+				await captureOne(browser, app, entry, options.viewport)
+				console.log(`ok       ${entry.filename}`)
+			} catch (e) {
 				failed++
-				console.log(`  ${error.split('\n').join('\n  ')}`)
+				console.log(`error    ${entry.filename}`)
+				console.log(`  ${e.message.split('\n').join('\n  ')}`)
 			}
 		}
 	} finally {
@@ -181,8 +184,11 @@ async function startBackend(app, mockPort, httpPort) {
 			FAKE_NODES_FILE: path.join(SEED_DIR, 'fakeNodes.seed.json'),
 		},
 	)
-	// the `Loaded N fake nodes from` line in ZwaveClient.loadFakeNodes
-	await waitForOutput(backend, 'fake nodes from', BACKEND_START_TIMEOUT)
+	// the lines ZwaveClient.loadFakeNodes logs on success and on failure
+	await waitForOutput(backend, 'fake nodes from', BACKEND_START_TIMEOUT, [
+		'FAKE_NODES_FILE not found',
+		'Error while loading fake nodes',
+	])
 }
 
 // The shared mock-stick fixture, minus anything that adds dialogs, toasts or
@@ -250,14 +256,27 @@ async function stopChild({ proc, closed }) {
 	await closed
 }
 
-async function waitForOutput(child, text, timeout) {
+// Waits for `text` in the child's output; fails early on a `failOn` line or exit
+async function waitForOutput(child, text, timeout, failOn = []) {
 	const { name, proc } = child
 	const end = Date.now() + timeout
+	const lines = () =>
+		stripVTControlCharacters(child.output).trimEnd().split('\n')
+	const fail = (why, shown) =>
+		new Error(`${name} ${why}:\n${shown.join('\n')}`)
 	while (!child.output.includes(text)) {
+		const failed = lines().find((l) => failOn.some((f) => l.includes(f)))
+		if (failed) throw fail('failed', [failed])
 		if (proc.exitCode !== null || proc.signalCode !== null)
-			throw new Error(`${name} exited`)
+			throw fail(
+				`exited (${proc.exitCode ?? proc.signalCode})`,
+				lines().slice(-10),
+			)
 		if (Date.now() > end)
-			throw new Error(`${name}: no "${text}" within ${timeout}ms`)
+			throw fail(
+				`logged no "${text}" in ${timeout}ms`,
+				lines().slice(-10),
+			)
 		await sleep(200)
 	}
 }
@@ -273,8 +292,16 @@ function freePort() {
 	})
 }
 
-// Returns the error message, or nothing when the entry was captured
-async function captureOne(browser, app, entry, { viewport, dryRun }) {
+// Functions that run in the page, by the global name `exec` preActions use
+const PAGE_HELPERS = {
+	__findComponent: findComponent,
+	__openNode: openNode,
+	__writeDebugLog: writeDebugLog,
+	__store: pageStore,
+}
+
+// A page in a fresh context: dark theme, toasts hidden, PAGE_HELPERS and __seed set
+async function newPage(browser, viewport) {
 	// colorScheme also drives prefers-color-scheme, for the 'system' fallback
 	const ctx = await browser.newContext({ viewport, colorScheme: THEME })
 	await ctx.addInitScript((t) => {
@@ -282,21 +309,18 @@ async function captureOne(browser, app, entry, { viewport, dryRun }) {
 	}, THEME)
 	await ctx.addInitScript({
 		content: [
-			findComponent,
-			openNode,
-			writeDebugLog,
-			pageStore,
-			'window.__findComponent = findComponent',
-			'window.__openNode = openNode',
-			'window.__writeDebugLog = writeDebugLog',
-			'window.__store = pageStore',
-			`window.__seed = ${JSON.stringify({
-				devices: GATEWAY_SEED.devices,
-				debugLog: DEBUG_LOG_SEED,
-			})}`,
+			...Object.entries(PAGE_HELPERS).map(
+				([name, fn]) => `${fn}\nwindow.${name} = ${fn.name}`,
+			),
+			`window.__seed = ${JSON.stringify(PAGE_SEED)}`,
 		].join('\n'),
 	})
-	const page = await ctx.newPage()
+	return ctx.newPage()
+}
+
+// Throws with the failing preAction named and a screenshot of the page kept
+async function captureOne(browser, app, entry, viewport) {
+	const page = await newPage(browser, viewport)
 	try {
 		await gotoRoute(page, `${app.baseUrl}/#${entry.route}`)
 		for (const [i, a] of (entry.preActions || []).entries()) {
@@ -307,7 +331,6 @@ async function captureOne(browser, app, entry, { viewport, dryRun }) {
 				throw e
 			}
 		}
-		if (dryRun) return
 		await fs.mkdir(OUT_DIR, { recursive: true })
 		await takeScreenshot(page, entry, path.join(OUT_DIR, entry.filename))
 	} catch (e) {
@@ -318,9 +341,9 @@ async function captureOne(browser, app, entry, { viewport, dryRun }) {
 			() => lines.push(`page at failure: ${shot}`),
 			() => {},
 		)
-		return lines.join('\n')
+		throw new Error(lines.join('\n'), { cause: e })
 	} finally {
-		await ctx.close()
+		await page.context().close()
 	}
 }
 
@@ -355,24 +378,32 @@ function openNode(id) {
 	)
 }
 
-// Runs in the page: the Debug page only shows lines that arrive after it opens
-function writeDebugLog(lines) {
-	const colors = {
-		INFO: '#3a8',
-		WARN: '#fc3',
-		ERROR: '#f55',
-		DEBUG: '#7be',
-		VERBOSE: '#aaa',
+// Runs in the page: logs the lines through the backend's own loggers (via the
+// driver function API), so the Debug page shows them as it shows real logs
+async function writeDebugLog(lines) {
+	const app = findComponent((c) => typeof c?.apiRequest === 'function')
+	const view = findComponent(
+		(c) => Array.isArray(c?.debug) && 'debugActive' in c,
+	)
+	const code = `const { module } = this.require('./logger.ts')
+for (const l of ${JSON.stringify(lines)}) {
+	if (l.node) driver.controllerLog.logNode(l.node, l)
+	else module(l.module).log(l.level, l.message)
+}`
+	const res = await app.apiRequest('driverFunction', [code], {})
+	if (!res.success) throw new Error(`driverFunction: ${res.message}`)
+
+	// keep only the seeded lines, not the API call's own log lines around them
+	const firstLine = (l) => l.message.split('\n')[0]
+	// the call's own log line quotes the code, so skip it
+	const has = (text) => (chunk) =>
+		chunk.includes(text) && !chunk.includes('driverFunction')
+	const last = firstLine(lines.at(-1))
+	for (let i = 0; i < 50 && !view.debug.some(has(last)); i++) {
+		await new Promise((resolve) => setTimeout(resolve, 100))
 	}
-	const ts = () =>
-		`<span style="color:#888">${new Date().toISOString().replace('T', ' ').slice(0, 23)}</span>`
-	const line = (l) =>
-		l.node
-			? `${ts()} <span style="color:#7be;font-weight:600">CNTRLR</span>   ${l.dir} <span style="color:#fc3">[Node ${String(l.node).padStart(3, '0')}]</span> ${l.label}<br/>${l.body ? `  └─ ${l.body}<br/>` : ''}`
-			: `${ts()} <span style="color:${colors[l.level] || '#aaa'};font-weight:600">${l.level}</span> <span style="font-weight:600">${l.module}</span>: ${l.msg}<br/>`
-	const w = document.getElementById('debug_window')
-	w.innerHTML = lines.map(line).join('')
-	w.scrollTop = w.scrollHeight
+	view.debug.splice(view.debug.findLastIndex(has(last)) + 1)
+	view.debug.splice(0, view.debug.findIndex(has(firstLine(lines[0]))))
 }
 
 // vue-router runs in hash mode; toasts are hidden so none leak into a shot
@@ -419,4 +450,7 @@ function sleep(ms) {
 	return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-void main(readOptions())
+main(readOptions()).catch((e) => {
+	console.error(e.message)
+	process.exit(1)
+})

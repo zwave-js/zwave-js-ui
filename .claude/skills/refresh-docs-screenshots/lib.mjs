@@ -2,8 +2,6 @@
 
 export const USAGE = `Usage: node capture.mjs [options]
   --only=name1,name2       Only capture these entries (filename minus .png)
-  --dry-run                Run preActions but skip writing PNGs
-  --list                   Print entry names and exit
   --serve                  Start the throwaway app and keep it running
                            (to try selectors for new manifest entries)
   -h, --help               Show this help`
@@ -12,16 +10,12 @@ export const USAGE = `Usage: node capture.mjs [options]
 export function parseArgs(argv) {
 	const out = {
 		only: null,
-		dryRun: false,
-		list: false,
 		serve: false,
 		help: false,
 	}
 	const ONLY_PREFIX = '--only='
 	for (const a of argv) {
-		if (a === '--dry-run') out.dryRun = true
-		else if (a === '--list') out.list = true
-		else if (a === '--serve') out.serve = true
+		if (a === '--serve') out.serve = true
 		else if (a === '--help' || a === '-h') out.help = true
 		else if (a.startsWith(ONLY_PREFIX))
 			out.only = a
@@ -54,7 +48,9 @@ export function selectEntries(entries, only) {
 		(n) => !entries.some((e) => entryName(e.filename) === n),
 	)
 	if (unknown.length) {
-		throw new Error(`Unknown entries: ${unknown.join(', ')} (see --list)`)
+		throw new Error(
+			`Unknown entries: ${unknown.join(', ')} (see manifest.json)`,
+		)
 	}
 	return entries.filter((e) => only.includes(entryName(e.filename)))
 }

@@ -9,12 +9,8 @@ import {
 describe('refresh-docs-screenshots', () => {
 	describe('parseArgs()', () => {
 		it('reads the flags', () => {
-			expect(
-				parseArgs(['--only=a, b,', '--dry-run', '--list', '--serve']),
-			).toEqual({
+			expect(parseArgs(['--only=a, b,', '--serve'])).toEqual({
 				only: ['a', 'b'],
-				dryRun: true,
-				list: true,
 				serve: true,
 				help: false,
 			})
