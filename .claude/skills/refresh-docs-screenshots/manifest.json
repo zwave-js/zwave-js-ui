@@ -1,0 +1,134 @@
+{
+	"viewport": { "width": 1440, "height": 900 },
+	"entries": [
+		{
+			"filename": "control_panel_dark.png",
+			"route": "/control-panel",
+			"preActions": [
+				{ "wait": "table tbody tr:not(.v-data-table-rows-no-data)" },
+				{ "settle": 800 }
+			]
+		},
+		{
+			"filename": "settings_dark.png",
+			"route": "/settings",
+			"preActions": [
+				{ "wait": ".v-expansion-panels" },
+				{ "settle": 600 }
+			]
+		},
+		{
+			"filename": "scenes.png",
+			"route": "/scenes",
+			"preActions": [
+				{ "wait": "table tbody tr:not(.v-data-table-rows-no-data)" },
+				{ "click": "table tbody tr:first-child" },
+				{ "settle": 400 }
+			]
+		},
+		{
+			"filename": "mesh_diagram.png",
+			"route": "/mesh",
+			"preActions": [
+				{ "wait": "canvas" },
+				{ "settle": 2500 }
+			]
+		},
+		{
+			"filename": "mesh-selected.png",
+			"route": "/mesh",
+			"preActions": [
+				{ "wait": "canvas" },
+				{ "settle": 3000 },
+				{ "exec": "__openNode(4);" },
+				{ "wait": "#properties" },
+				{ "settle": 1000 }
+			]
+		},
+		{
+			"filename": "debug.png",
+			"route": "/debug",
+			"preActions": [
+				{ "wait": "#debug_window" },
+				{ "settle": 800 },
+				{ "exec": "__writeDebugLog(__seed.debugLog);" }
+			]
+		},
+		{
+			"filename": "nodes_manager.png",
+			"route": "/control-panel",
+			"preActions": [
+				{ "wait": "table tbody tr:not(.v-data-table-rows-no-data)" },
+				{ "settle": 600 },
+				{ "click": ".v-fab .v-btn" },
+				{ "settle": 500 },
+				{ "click": "button[aria-label='Manage nodes']" },
+				{ "wait": ".v-overlay--active.v-dialog" },
+				{ "settle": 700 }
+			]
+		},
+		{
+			"filename": "route_health_result.png",
+			"route": "/mesh",
+			"preActions": [
+				{ "wait": "canvas" },
+				{ "settle": 3000 },
+				{ "exec": "__openNode(4);" },
+				{ "wait": "#properties button:has-text('Diagnose')" },
+				{ "settle": 600 },
+				{ "click": "#properties button:has-text('Diagnose')" },
+				{ "wait": ".v-overlay--active.v-dialog" },
+				{ "exec": "__showRouteHealth(__seed.routeHealth);" },
+				{ "settle": 1000 }
+			]
+		},
+		{
+			"filename": "config_updates_icon.png",
+			"route": "/control-panel",
+			"clip": { "selector": "header .v-badge:has(button[aria-label='Check for updates'])", "padding": 10 },
+			"preActions": [
+				{ "wait": "table tbody tr:not(.v-data-table-rows-no-data)" },
+				{ "exec": "__store().appInfo.newConfigVersion = '1.99.0';" },
+				{ "settle": 600 }
+			]
+		},
+		{
+			"filename": "config_updates_dialog.png",
+			"route": "/control-panel",
+			"clip": ".v-overlay--active.v-dialog .v-card",
+			"preActions": [
+				{ "wait": "table tbody tr:not(.v-data-table-rows-no-data)" },
+				{ "exec": "__store().appInfo.newConfigVersion = '1.99.0';" },
+				{ "settle": 400 },
+				{ "click": "header button[aria-label='Check for updates']" },
+				{ "wait": ".v-overlay--active.v-dialog" },
+				{ "settle": 500 }
+			]
+		},
+		{
+			"filename": "gateway_values_table.png",
+			"route": "/settings",
+			"preActions": [
+				{ "wait": ".v-expansion-panels" },
+				{ "exec": "__store().devices = __seed.devices;" },
+				{ "click": ".v-expansion-panel-title:has-text('General')" },
+				{ "settle": 800 },
+				{ "exec": "document.querySelector('.v-data-table').scrollIntoView({ block: 'center' });" },
+				{ "settle": 400 }
+			]
+		},
+		{
+			"filename": "edit_gateway_value.png",
+			"route": "/settings",
+			"preActions": [
+				{ "wait": ".v-expansion-panels" },
+				{ "exec": "__store().devices = __seed.devices;" },
+				{ "click": ".v-expansion-panel-title:has-text('General')" },
+				{ "settle": 800 },
+				{ "click": ".v-data-table .v-icon.text-success" },
+				{ "wait": ".v-overlay--active.v-dialog" },
+				{ "settle": 500 }
+			]
+		}
+	]
+}

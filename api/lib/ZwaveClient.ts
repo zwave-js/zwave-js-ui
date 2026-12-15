@@ -143,7 +143,14 @@ import type {
 	AssignCredentialResult,
 } from 'zwave-js'
 import { getEnumMemberName, parseQRCodeString } from 'zwave-js/Utils'
-import { configDbDir, logsDir, nvmBackupsDir, storeDir } from '../config/app.ts'
+import {
+	configDbDir,
+	fakeNodesFile,
+	fakeNodesFileEnv,
+	logsDir,
+	nvmBackupsDir,
+	storeDir,
+} from '../config/app.ts'
 import type { Group } from '../config/store.ts'
 import store from '../config/store.ts'
 import jsonStore from './jsonStore.ts'
@@ -9729,10 +9736,8 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 
 	/** Loads fake nodes exported from UI */
 	private async loadFakeNodes() {
-		const filePath = utils.joinPath(true, 'fakeNodes.json')
-		// load fake nodes from `fakeNodes.json` for testing
-		if (await utils.pathExists(filePath)) {
-			const fakeNodes = JSON.parse(await readFile(filePath, 'utf-8'))
+		if (await utils.pathExists(fakeNodesFile)) {
+			const fakeNodes = JSON.parse(await readFile(fakeNodesFile, 'utf-8'))
 			for (const node of fakeNodes) {
 				// convert valueIds array to map
 				const values = {}
@@ -9745,6 +9750,11 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 				this._nodes.set(node.id, node)
 				this.emitNodeUpdate(node)
 			}
+			logger.info(
+				`Loaded ${fakeNodes.length} fake nodes from ${fakeNodesFile}`,
+			)
+		} else if (fakeNodesFileEnv) {
+			logger.warn(`FAKE_NODES_FILE not found: ${fakeNodesFile}`)
 		}
 	}
 

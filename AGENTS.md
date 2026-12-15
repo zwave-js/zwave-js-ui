@@ -72,6 +72,7 @@ User-facing changes ship with their docs in the same PR. Docs live in `docs/` (D
 - New or changed env vars → `docs/guide/env-vars.md`
 - Socket API changes → `docs/guide/socket-api.md`
 - MQTT API section of `docs/guide/mqtt.md` → regenerate with `npm run docs:generate`, don't edit it by hand
+- Screenshots in `docs/_images/` → regenerate with `.claude/skills/refresh-docs-screenshots/SKILL.md` (Claude Code runs it as a skill; other agents can follow the same steps)
 
 ## Testing
 

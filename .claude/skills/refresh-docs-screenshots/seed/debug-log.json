@@ -1,0 +1,82 @@
+[
+	{
+		"module": "Gateway",
+		"level": "info",
+		"message": "Loading custom devices from /usr/src/app/store/customDevices.json"
+	},
+	{
+		"module": "Gateway",
+		"level": "info",
+		"message": "Loaded 1 custom Hass devices configurations"
+	},
+	{
+		"module": "App",
+		"level": "info",
+		"message": "Application path: /usr/src/app"
+	},
+	{
+		"module": "App",
+		"level": "info",
+		"message": "Store path: /usr/src/app/store"
+	},
+	{
+		"module": "Z-Wave",
+		"level": "info",
+		"message": "Connecting to tcp://127.0.0.1:5555"
+	},
+	{
+		"module": "Z-Wave",
+		"level": "info",
+		"message": "Driver ready"
+	},
+	{
+		"module": "Z-Wave",
+		"level": "info",
+		"message": "Network is fully alive"
+	},
+	{
+		"node": 2,
+		"direction": "outbound",
+		"message": "GET_NODE_PROTOCOL_INFO_REQUEST\n└─ protocol = Z-Wave, listening, routing"
+	},
+	{
+		"node": 2,
+		"direction": "outbound",
+		"message": "CONFIGURATION_GET\n└─ parameter #1, valueSize = 1"
+	},
+	{
+		"node": 2,
+		"direction": "inbound",
+		"message": "CONFIGURATION_REPORT\n└─ parameter #1: 0 (default)"
+	},
+	{
+		"module": "Z-Wave",
+		"level": "info",
+		"message": "Z-Wave network value updated: nodeId=4 cmdClass=Door Lock value=Mode → 0xff"
+	},
+	{
+		"node": 4,
+		"direction": "outbound",
+		"message": "DOOR_LOCK_OPERATION_GET"
+	},
+	{
+		"node": 4,
+		"direction": "inbound",
+		"message": "DOOR_LOCK_OPERATION_REPORT\n└─ currentMode = Secured, doorStatus = closed, boltStatus = locked"
+	},
+	{
+		"module": "Z-Wave",
+		"level": "debug",
+		"message": "Bound to driver events for node 5"
+	},
+	{
+		"module": "Z-Wave",
+		"level": "debug",
+		"message": "Bound to driver events for node 6"
+	},
+	{
+		"module": "Z-Wave",
+		"level": "warn",
+		"message": "Node 7 is asleep, the command will be sent when it wakes up"
+	}
+]

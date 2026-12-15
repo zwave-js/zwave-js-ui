@@ -1,0 +1,130 @@
+{
+	"devices": [
+		{
+			"value": "134-64-3",
+			"name": "[134-64-3] Dimmer 6 (Aeon Labs)",
+			"values": [
+				{
+					"id": "38-0-currentValue",
+					"commandClass": 38,
+					"commandClassName": "Multilevel Switch",
+					"endpoint": 0,
+					"property": "currentValue",
+					"label": "Current value",
+					"type": "number",
+					"readable": true,
+					"writeable": false,
+					"min": 0,
+					"max": 99
+				},
+				{
+					"id": "50-0-value-66049",
+					"commandClass": 50,
+					"commandClassName": "Meter",
+					"endpoint": 0,
+					"property": "value",
+					"label": "Electric Consumption [W]",
+					"type": "number",
+					"readable": true,
+					"writeable": false,
+					"propertyKey": 66049,
+					"unit": "W"
+				},
+				{
+					"id": "50-0-value-65537",
+					"commandClass": 50,
+					"commandClassName": "Meter",
+					"endpoint": 0,
+					"property": "value",
+					"label": "Electric Consumption [kWh]",
+					"type": "number",
+					"readable": true,
+					"writeable": false,
+					"propertyKey": 65537,
+					"unit": "kWh"
+				}
+			]
+		},
+		{
+			"value": "134-96-3",
+			"name": "[134-96-3] Smart Switch 6 (Aeon Labs)",
+			"values": [
+				{
+					"id": "37-0-currentValue",
+					"commandClass": 37,
+					"commandClassName": "Binary Switch",
+					"endpoint": 0,
+					"property": "currentValue",
+					"label": "Current value",
+					"type": "boolean",
+					"readable": true,
+					"writeable": false
+				},
+				{
+					"id": "50-0-value-66049",
+					"commandClass": 50,
+					"commandClassName": "Meter",
+					"endpoint": 0,
+					"property": "value",
+					"label": "Electric Consumption [W]",
+					"type": "number",
+					"readable": true,
+					"writeable": false,
+					"propertyKey": 66049,
+					"unit": "W"
+				},
+				{
+					"id": "50-0-value-65537",
+					"commandClass": 50,
+					"commandClassName": "Meter",
+					"endpoint": 0,
+					"property": "value",
+					"label": "Electric Consumption [kWh]",
+					"type": "number",
+					"readable": true,
+					"writeable": false,
+					"propertyKey": 65537,
+					"unit": "kWh"
+				}
+			]
+		}
+	],
+	"values": [
+		{
+			"device": ["134-64-3", "134-96-3"],
+			"value": {
+				"id": "50-0-value-66049",
+				"commandClass": 50,
+				"commandClassName": "Meter",
+				"endpoint": 0,
+				"property": "value",
+				"label": "Electric Consumption [W]",
+				"type": "number",
+				"readable": true,
+				"writeable": false,
+				"propertyKey": 66049,
+				"unit": "W"
+			},
+			"topic": "power",
+			"enablePoll": true,
+			"pollInterval": 60
+		},
+		{
+			"device": "134-64-3",
+			"value": {
+				"id": "38-0-currentValue",
+				"commandClass": 38,
+				"commandClassName": "Multilevel Switch",
+				"endpoint": 0,
+				"property": "currentValue",
+				"label": "Current value",
+				"type": "number",
+				"readable": true,
+				"writeable": false,
+				"min": 0,
+				"max": 99
+			},
+			"topic": "brightness"
+		}
+	]
+}

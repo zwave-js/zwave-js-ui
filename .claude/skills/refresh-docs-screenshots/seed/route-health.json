@@ -1,0 +1,58 @@
+{
+	"targetNode": 2,
+	"dialog": {
+		"mode": "Route",
+		"resultsTargetNode": 2,
+		"averages": {
+			"rating": 8,
+			"numNeighbors": 2
+		},
+		"results": [
+			{
+				"round": 1,
+				"numNeighbors": 2,
+				"rating": 8,
+				"failedPingsToSource": 0,
+				"failedPingsToTarget": 0,
+				"minPowerlevelSource": 6,
+				"minPowerlevelTarget": 6
+			},
+			{
+				"round": 2,
+				"numNeighbors": 2,
+				"rating": 8,
+				"failedPingsToSource": 0,
+				"failedPingsToTarget": 0,
+				"minPowerlevelSource": 6,
+				"minPowerlevelTarget": 6
+			},
+			{
+				"round": 3,
+				"numNeighbors": 2,
+				"rating": 8,
+				"failedPingsToSource": 0,
+				"failedPingsToTarget": 0,
+				"minPowerlevelSource": 6,
+				"minPowerlevelTarget": 6
+			},
+			{
+				"round": 4,
+				"numNeighbors": 2,
+				"rating": 8,
+				"failedPingsToSource": 0,
+				"failedPingsToTarget": 0,
+				"minPowerlevelSource": 6,
+				"minPowerlevelTarget": 6
+			},
+			{
+				"round": 5,
+				"numNeighbors": 2,
+				"rating": 8,
+				"failedPingsToSource": 0,
+				"failedPingsToTarget": 0,
+				"minPowerlevelSource": 6,
+				"minPowerlevelTarget": 6
+			}
+		]
+	}
+}
