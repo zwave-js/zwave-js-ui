@@ -146,6 +146,7 @@ import { getEnumMemberName, parseQRCodeString } from 'zwave-js/Utils'
 import {
 	configDbDir,
 	fakeNodesFile,
+	fakeNodesFileEnv,
 	logsDir,
 	nvmBackupsDir,
 	storeDir,
@@ -9752,7 +9753,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 			logger.info(
 				`Loaded ${fakeNodes.length} fake nodes from ${fakeNodesFile}`,
 			)
-		} else if (process.env.FAKE_NODES_FILE) {
+		} else if (fakeNodesFileEnv) {
 			logger.warn(`FAKE_NODES_FILE not found: ${fakeNodesFile}`)
 		}
 	}

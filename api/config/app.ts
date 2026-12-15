@@ -25,9 +25,10 @@ export const storeBackupsDir: string = joinPath(backupsDir, 'store')
 
 export const configDbDir: string = joinPath(storeDir, '.config-db')
 
-// UI-only nodes for development and docs screenshots, FAKE_NODES_FILE overrides
+// UI-only nodes for development and docs screenshots
+export const fakeNodesFileEnv: string | undefined = process.env.FAKE_NODES_FILE
 export const fakeNodesFile: string = resolve(
-	process.env.FAKE_NODES_FILE || joinPath(true, 'fakeNodes.json'),
+	fakeNodesFileEnv || joinPath(true, 'fakeNodes.json'),
 )
 
 export const defaultUser: string = process.env.DEFAULT_USERNAME || 'admin'

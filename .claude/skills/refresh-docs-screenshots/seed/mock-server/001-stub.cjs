@@ -1,7 +1,5 @@
 // @ts-check
-// Mock controller for the refresh-docs-screenshots skill. It has no nodes:
-// the nodes come from fakeNodes.seed.json, so there is nothing to interview
-// and the driver is ready in a few seconds.
+// Mock controller with no nodes: they come from fakeNodes.seed.json (see SKILL.md)
 
 /** @type {import('zwave-js/Testing').MockServerOptions['config']} */
 module.exports.default = {

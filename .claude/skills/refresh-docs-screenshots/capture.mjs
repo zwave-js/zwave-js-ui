@@ -10,196 +10,176 @@ import { createServer } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import {
+	USAGE,
+	entryName,
+	paddedClip,
+	parseArgs,
+	selectEntries,
+} from './lib.mjs'
 
 const SKILL_DIR = path.dirname(fileURLToPath(import.meta.url))
 const SEED_DIR = path.join(SKILL_DIR, 'seed')
 const REPO_ROOT = path.resolve(SKILL_DIR, '../../..')
 const OUT_DIR = path.join(REPO_ROOT, 'docs/_images')
 const MANIFEST_PATH = path.join(SKILL_DIR, 'manifest.json')
+// the same fixture `npm run dev:settings` writes to store/
 const SETTINGS_FIXTURE = path.join(
 	REPO_ROOT,
 	'test/fixtures/mock-stick-settings.json',
 )
 const HIDE_TOASTS = '[data-sonner-toaster] { display: none !important; }'
+const THEME = 'dark'
+
+const ACTION_TIMEOUT = 10000
+const NAVIGATION_TIMEOUT = 30000
+const MOCK_START_TIMEOUT = 15000
+const BACKEND_START_TIMEOUT = 60000
+const KILL_GRACE = 5000
+
+const readSeed = (file) =>
+	JSON.parse(readFileSync(path.join(SEED_DIR, file), 'utf8'))
 // devices for the page (the driver only lists interviewed ones) and the
 // gateway values that use them
-const GATEWAY_SEED = JSON.parse(
-	readFileSync(path.join(SEED_DIR, 'gateway.json'), 'utf8'),
-)
+const GATEWAY_SEED = readSeed('gateway.json')
+const DEBUG_LOG_SEED = readSeed('debug-log.json')
 
-const USAGE = `Usage: node capture.mjs [options]
-  --only=name1,name2       Only capture these entries (filename minus .png)
-  --theme=dark|light|both  Override per-entry themes
-  --dry-run                Run preActions but skip writing PNGs
-  --list                   Print entry names and exit
-  --serve                  Start the throwaway app and keep it running
-                           (to try selectors for new manifest entries)
-  -h, --help               Show this help
-
-Env:
-  SCREENSHOT_BASE_URL  Capture from an app you already run instead of
-                       starting a throwaway one`
-
-const args = parseArgs(process.argv.slice(2))
-if (args.help) {
-	console.log(USAGE)
-	process.exit(0)
+// Exits on --help, --list or a bad argument
+function readOptions() {
+	try {
+		const args = parseArgs(process.argv.slice(2))
+		if (args.help) {
+			console.log(USAGE)
+			process.exit(0)
+		}
+		const manifest = JSON.parse(readFileSync(MANIFEST_PATH, 'utf8'))
+		if (args.list) {
+			for (const e of manifest.entries) console.log(entryName(e.filename))
+			process.exit(0)
+		}
+		return {
+			...args,
+			entries: selectEntries(manifest.entries, args.only),
+			viewport: manifest.viewport,
+		}
+	} catch (e) {
+		console.error(`${e.message}\n${USAGE}`)
+		process.exit(1)
+	}
 }
 
-const manifest = JSON.parse(readFileSync(MANIFEST_PATH, 'utf8'))
-const defaults = manifest.defaults || {}
-const allEntries = manifest.entries || []
-
-if (args.list) {
-	for (const e of allEntries) console.log(stripPng(e.filename))
-	process.exit(0)
-}
-
-const unknown = (args.only || []).filter(
-	(n) => !allEntries.some((e) => stripPng(e.filename) === n),
-)
-if (unknown.length) {
-	console.error(`Unknown entries: ${unknown.join(', ')} (see --list)`)
-	process.exit(1)
-}
-if (args.theme && !['dark', 'light', 'both'].includes(args.theme)) {
-	console.error(`Invalid --theme: ${args.theme}\n${USAGE}`)
-	process.exit(1)
-}
-
-const entries = args.only
-	? allEntries.filter((e) => args.only.includes(stripPng(e.filename)))
-	: allEntries
-
-if (!entries.some((e) => resolveThemes(e, args.theme).length)) {
-	console.error('No matching manifest entries.')
-	process.exit(1)
-}
-
-let stack
-let browser
-// set by startStack as soon as there is something to clean up
-let cleanup = async () => {}
-
-void main()
-
-async function main() {
-	for (const sig of ['SIGINT', 'SIGTERM']) {
+async function main(options) {
+	const app = { baseUrl: null, tmp: null, children: [] }
+	for (const [sig, code] of [
+		['SIGINT', 130],
+		['SIGTERM', 143],
+	]) {
 		process.once(sig, () => {
-			void cleanup().then(() =>
-				process.exit(sig === 'SIGINT' ? 130 : 143),
-			)
+			void stopApp(app).then(() => process.exit(code))
 		})
 	}
 
-	stack = process.env.SCREENSHOT_BASE_URL
-		? { baseUrl: process.env.SCREENSHOT_BASE_URL, stop: async () => {} }
-		: await startStack()
+	await startApp(app)
 
-	if (args.serve) {
+	if (options.serve) {
 		console.log('Serving, press Ctrl+C to stop')
 		return
 	}
 
-	const results = []
-	let failed = []
+	const { entries } = options
+	let failed = 0
+	let browser
 	try {
 		browser = await chromium.launch()
 		for (const entry of entries) {
-			for (const theme of resolveThemes(entry, args.theme)) {
-				const filename = pickFilename(entry, theme)
-				const out = path.join(OUT_DIR, filename)
-				const status = await captureOne(entry, theme, out)
-				results.push({ filename, theme, status })
-				console.log(`${status.padEnd(12)} ${filename} (${theme})`)
+			const error = await captureOne(browser, app, entry, options)
+			const status = error ? 'error' : options.dryRun ? 'dry-run' : 'ok'
+			console.log(`${status.padEnd(8)} ${entry.filename}`)
+			if (error) {
+				failed++
+				console.log(`  ${error.split('\n').join('\n  ')}`)
 			}
 		}
-		failed = results.filter((r) => r.status.startsWith('error'))
 	} finally {
 		await browser?.close()
-		await stack.stop({ keepLogs: failed.length > 0 })
+		await stopApp(app, { keepLogs: failed > 0 })
 	}
 
-	console.log(
-		`\n${results.length - failed.length}/${results.length} captured`,
-	)
-	if (failed.length) process.exit(2)
+	console.log(`\n${entries.length - failed}/${entries.length} captured`)
+	if (failed) process.exit(2)
 }
 
-async function startStack() {
+async function startApp(app) {
 	try {
 		await fs.access(path.join(REPO_ROOT, 'dist/index.html'))
 	} catch {
 		throw new Error('dist/ is missing: run `npm run build` first')
 	}
 
-	const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'zui-screenshots-'))
-	const storeDir = path.join(tmp, 'store')
+	app.tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'zui-screenshots-'))
 	const mockPort = await freePort()
 	const httpPort = await freePort()
-	const baseUrl = `http://127.0.0.1:${httpPort}`
-
-	const children = []
-	const stop = async ({ keepLogs = false } = {}) => {
-		await Promise.all(children.map(stopChild))
-		if (keepLogs) console.error(`Logs kept in ${tmp}`)
-		else await fs.rm(tmp, { recursive: true, force: true })
-	}
-	cleanup = stop
+	app.baseUrl = `http://127.0.0.1:${httpPort}`
 
 	try {
-		await fs.mkdir(storeDir)
-		await fs.writeFile(
-			path.join(storeDir, 'settings.json'),
-			JSON.stringify(await screenshotSettings(mockPort), null, '\t'),
-		)
-		await fs.copyFile(
-			path.join(SEED_DIR, 'scenes.json'),
-			path.join(storeDir, 'scenes.json'),
-		)
-
-		const mock = startChild(
-			'mock-server',
-			[
-				path.join(
-					REPO_ROOT,
-					'node_modules/zwave-js/bin/mock-server.cjs',
-				),
-				'-c',
-				path.join(SEED_DIR, 'mock-server'),
-				'-p',
-				String(mockPort),
-				// auth is off, so keep both servers off the network
-				'-i',
-				'127.0.0.1',
-			],
-			{},
-			tmp,
-		)
-		children.push(mock)
-		await waitForOutput(mock, 'Server listening', 15000)
-
-		const backend = startChild(
-			'backend',
-			['--experimental-strip-types', 'api/bin/www.ts'],
-			{
-				STORE_DIR: storeDir,
-				HOST: '127.0.0.1',
-				PORT: String(httpPort),
-				FAKE_NODES_FILE: path.join(SEED_DIR, 'fakeNodes.seed.json'),
-			},
-			tmp,
-		)
-		children.push(backend)
-		// the `Loaded N fake nodes from` line in ZwaveClient.loadFakeNodes
-		await waitForOutput(backend, 'fake nodes from', 60000)
+		await startMockServer(app, mockPort)
+		await startBackend(app, mockPort, httpPort)
 	} catch (e) {
-		await stop({ keepLogs: true })
+		await stopApp(app, { keepLogs: true })
 		throw e
 	}
 
-	console.log(`App running on ${baseUrl}, store in ${storeDir}\n`)
-	return { baseUrl, stop }
+	console.log(`App running on ${app.baseUrl}\n`)
+}
+
+async function stopApp(app, { keepLogs = false } = {}) {
+	await Promise.all(app.children.map(stopChild))
+	if (!app.tmp) return
+	if (keepLogs) console.error(`Logs kept in ${app.tmp}`)
+	else await fs.rm(app.tmp, { recursive: true, force: true })
+}
+
+async function startMockServer(app, port) {
+	const mock = startChild(app, 'mock-server', [
+		// node directly, not `npx mock-server` as in fake-stick, so SIGTERM
+		// reaches the server and not an npx wrapper
+		path.join(REPO_ROOT, 'node_modules/zwave-js/bin/mock-server.cjs'),
+		'-c',
+		path.join(SEED_DIR, 'mock-server'),
+		'-p',
+		String(port),
+		// auth is off, so keep both servers off the network
+		'-i',
+		'127.0.0.1',
+	])
+	await waitForOutput(mock, 'Server listening', MOCK_START_TIMEOUT)
+}
+
+async function startBackend(app, mockPort, httpPort) {
+	const storeDir = path.join(app.tmp, 'store')
+	await fs.mkdir(storeDir)
+	await fs.writeFile(
+		path.join(storeDir, 'settings.json'),
+		JSON.stringify(await screenshotSettings(mockPort), null, '\t'),
+	)
+	await fs.copyFile(
+		path.join(SEED_DIR, 'scenes.json'),
+		path.join(storeDir, 'scenes.json'),
+	)
+
+	const backend = startChild(
+		app,
+		'backend',
+		['--experimental-strip-types', 'api/bin/www.ts'],
+		{
+			STORE_DIR: storeDir,
+			HOST: '127.0.0.1',
+			PORT: String(httpPort),
+			FAKE_NODES_FILE: path.join(SEED_DIR, 'fakeNodes.seed.json'),
+		},
+	)
+	// the `Loaded N fake nodes from` line in ZwaveClient.loadFakeNodes
+	await waitForOutput(backend, 'fake nodes from', BACKEND_START_TIMEOUT)
 }
 
 // The shared mock-stick fixture, minus anything that adds dialogs, toasts or
@@ -230,45 +210,51 @@ async function screenshotSettings(mockPort) {
 	return settings
 }
 
-function startChild(name, argv, env, logDir) {
-	const child = spawn(process.execPath, argv, {
+// A child process whose output is kept in `output` and in <tmp>/<name>.log
+function startChild(app, name, argv, env = {}) {
+	const proc = spawn(process.execPath, argv, {
 		cwd: REPO_ROOT,
 		env: { ...process.env, ...env },
 		stdio: ['ignore', 'pipe', 'pipe'],
 	})
-	child.name = name
-	child.output = ''
-	child.logFile = createWriteStream(path.join(logDir, `${name}.log`))
+	const logFile = createWriteStream(path.join(app.tmp, `${name}.log`))
+	const child = {
+		name,
+		proc,
+		output: '',
+		// 'close' fires after the last stdout/stderr chunk, unlike 'exit'
+		closed: once(proc, 'close').then(
+			() => new Promise((resolve) => logFile.end(resolve)),
+		),
+	}
 	const log = (chunk) => {
 		child.output += chunk
-		child.logFile.write(chunk)
+		logFile.write(chunk)
 	}
-	child.stdout.on('data', log)
-	child.stderr.on('data', log)
-	// 'close' fires after the last stdout/stderr chunk, unlike 'exit'
-	child.closed = once(child, 'close').then(
-		() => new Promise((resolve) => child.logFile.end(resolve)),
-	)
+	proc.stdout.on('data', log)
+	proc.stderr.on('data', log)
+	app.children.push(child)
 	return child
 }
 
-async function stopChild(child) {
-	if (child.exitCode === null && child.signalCode === null) {
-		child.kill('SIGTERM')
-		const timer = setTimeout(() => child.kill('SIGKILL'), 5000)
-		await once(child, 'exit')
+async function stopChild({ proc, closed }) {
+	if (proc.exitCode === null && proc.signalCode === null) {
+		proc.kill('SIGTERM')
+		const timer = setTimeout(() => proc.kill('SIGKILL'), KILL_GRACE)
+		await once(proc, 'exit')
 		clearTimeout(timer)
 	}
-	await child.closed
+	await closed
 }
 
 async function waitForOutput(child, text, timeout) {
+	const { name, proc } = child
 	const end = Date.now() + timeout
 	while (!child.output.includes(text)) {
-		if (child.exitCode !== null || child.signalCode !== null)
-			throw new Error(`${child.name} exited`)
+		if (proc.exitCode !== null || proc.signalCode !== null)
+			throw new Error(`${name} exited`)
 		if (Date.now() > end)
-			throw new Error(`${child.name}: no "${text}" within ${timeout}ms`)
+			throw new Error(`${name}: no "${text}" within ${timeout}ms`)
 		await sleep(200)
 	}
 }
@@ -284,26 +270,32 @@ function freePort() {
 	})
 }
 
-async function captureOne(entry, theme, outPath) {
-	const viewport = entry.viewport || defaults.viewport
+// Returns the error message, or nothing when the entry was captured
+async function captureOne(browser, app, entry, { viewport, dryRun }) {
 	// colorScheme also drives prefers-color-scheme, for the 'system' fallback
-	const ctx = await browser.newContext({ viewport, colorScheme: theme })
+	const ctx = await browser.newContext({ viewport, colorScheme: THEME })
 	await ctx.addInitScript((t) => {
 		localStorage.setItem('colorScheme', t)
-	}, theme)
+	}, THEME)
 	await ctx.addInitScript({
 		content: [
-			`window.__findComponent = ${findComponent.toString()}`,
-			`window.__store = ${pageStore.toString()}`,
-			`window.__seed = ${JSON.stringify({ devices: GATEWAY_SEED.devices })}`,
+			findComponent,
+			openNode,
+			writeDebugLog,
+			pageStore,
+			'window.__findComponent = findComponent',
+			'window.__openNode = openNode',
+			'window.__writeDebugLog = writeDebugLog',
+			'window.__store = pageStore',
+			`window.__seed = ${JSON.stringify({
+				devices: GATEWAY_SEED.devices,
+				debugLog: DEBUG_LOG_SEED,
+			})}`,
 		].join('\n'),
 	})
 	const page = await ctx.newPage()
 	try {
-		await gotoRoute(page, `${stack.baseUrl}/#${entry.route}`)
-		if (defaults.settleAfterRoute) {
-			await page.waitForTimeout(defaults.settleAfterRoute)
-		}
+		await gotoRoute(page, `${app.baseUrl}/#${entry.route}`)
 		for (const [i, a] of (entry.preActions || []).entries()) {
 			try {
 				await runAction(page, a)
@@ -312,15 +304,18 @@ async function captureOne(entry, theme, outPath) {
 				throw e
 			}
 		}
-		if (args.dryRun) return 'dry-run'
-		await fs.mkdir(path.dirname(outPath), { recursive: true })
-		const existed = await fileExists(outPath)
-		await takeScreenshot(page, entry, outPath)
-		return existed ? 'updated' : 'new'
+		if (dryRun) return
+		await fs.mkdir(OUT_DIR, { recursive: true })
+		await takeScreenshot(page, entry, path.join(OUT_DIR, entry.filename))
 	} catch (e) {
 		// Playwright puts the selector and call log on the following lines
-		const msg = (e.message || String(e)).split('\n').slice(0, 3)
-		return `error: ${msg.join('\n  ')}`
+		const lines = (e.message || String(e)).split('\n').slice(0, 3)
+		const shot = path.join(app.tmp, `${entryName(entry.filename)}.fail.png`)
+		await page.screenshot({ path: shot }).then(
+			() => lines.push(`page at failure: ${shot}`),
+			() => {},
+		)
+		return lines.join('\n')
 	} finally {
 		await ctx.close()
 	}
@@ -348,123 +343,80 @@ function findComponent(match) {
 	}
 }
 
+// Runs in the page: opens a node's panel on the mesh, as a click on it would
+function openNode(id) {
+	const graph = findComponent((c) => c?.network && c.allNodes)
+	graph.$emit(
+		'node-click',
+		graph.allNodes.find((n) => n.id === id),
+	)
+}
+
+// Runs in the page: the Debug page only shows lines that arrive after it opens
+function writeDebugLog(lines) {
+	const colors = {
+		INFO: '#3a8',
+		WARN: '#fc3',
+		ERROR: '#f55',
+		DEBUG: '#7be',
+		VERBOSE: '#aaa',
+	}
+	const ts = () =>
+		`<span style="color:#888">${new Date().toISOString().replace('T', ' ').slice(0, 23)}</span>`
+	const line = (l) =>
+		l.node
+			? `${ts()} <span style="color:#7be;font-weight:600">CNTRLR</span>   « <span style="color:#fc3">[Node 0${l.node}]</span> ${l.dir} ${l.label}<br/>${l.body ? `  └─ ${l.body}<br/>` : ''}`
+			: `${ts()} <span style="color:${colors[l.level] || '#aaa'};font-weight:600">${l.level}</span> <span style="font-weight:600">${l.module}</span>: ${l.msg}<br/>`
+	const w = document.getElementById('debug_window')
+	w.innerHTML = lines.map(line).join('')
+	w.scrollTop = w.scrollHeight
+}
+
 // vue-router runs in hash mode; toasts are hidden so none leak into a shot
 async function gotoRoute(page, url) {
-	await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 })
+	await page.goto(url, {
+		waitUntil: 'domcontentloaded',
+		timeout: NAVIGATION_TIMEOUT,
+	})
 	await page.addStyleTag({ content: HIDE_TOASTS })
 }
 
-// `entry.clip`: a selector (element box), { selector, padding } (element box
-// grown by padding px, for badges that overflow it) or an { x, y, width, height } rect
 async function takeScreenshot(page, entry, outPath) {
 	const clip = entry.clip
+	if (!clip) return page.screenshot({ path: outPath })
 	if (typeof clip === 'string') {
-		await page.locator(clip).first().screenshot({ path: outPath })
-	} else if (clip?.selector) {
-		const box = await page.locator(clip.selector).first().boundingBox()
-		if (!box)
-			throw new Error(`clip selector matched no box: ${clip.selector}`)
-		const pad = clip.padding ?? 0
-		const x = Math.max(0, box.x - pad)
-		const y = Math.max(0, box.y - pad)
-		await page.screenshot({
-			path: outPath,
-			clip: {
-				x,
-				y,
-				width: box.x + box.width + pad - x,
-				height: box.y + box.height + pad - y,
-			},
-		})
-	} else if (clip) {
-		await page.screenshot({ path: outPath, clip })
-	} else {
-		await page.screenshot({ path: outPath })
+		return page.locator(clip).first().screenshot({ path: outPath })
 	}
+	const box = await page.locator(clip.selector).first().boundingBox()
+	if (!box) throw new Error(`clip selector matched no box: ${clip.selector}`)
+	await page.screenshot({
+		path: outPath,
+		clip: paddedClip(box, clip.padding ?? 0),
+	})
 }
 
-async function runAction(page, a) {
-	if (a.wait) {
-		await page
-			.locator(a.wait)
+const ACTIONS = {
+	wait: (page, selector) =>
+		page
+			.locator(selector)
 			.first()
-			.waitFor({ state: 'visible', timeout: 10000 })
-	} else if (a.click) {
-		const opts = { timeout: 10000 }
-		if (a.position) opts.position = a.position
-		await page.locator(a.click).first().click(opts)
-	} else if (a.settle != null) {
-		await page.waitForTimeout(a.settle)
-	} else if (a.scrollTo) {
-		await page
-			.locator(a.scrollTo)
-			.first()
-			.scrollIntoViewIfNeeded({ timeout: 10000 })
-	} else if (a.exec) {
-		await page.evaluate(`(async () => { ${a.exec} })()`)
-	} else if (a.clearAppState) {
-		await page.evaluate(() => {
-			const keep = localStorage.getItem('colorScheme')
-			localStorage.clear()
-			if (keep != null) localStorage.setItem('colorScheme', keep)
-		})
-		await gotoRoute(page, page.url())
-	} else {
-		throw new Error(`unknown preAction: ${JSON.stringify(a)}`)
+			.waitFor({ state: 'visible', timeout: ACTION_TIMEOUT }),
+	click: (page, selector) =>
+		page.locator(selector).first().click({ timeout: ACTION_TIMEOUT }),
+	settle: (page, ms) => page.waitForTimeout(ms),
+	exec: (page, js) => page.evaluate(`(async () => { ${js} })()`),
+}
+
+async function runAction(page, action) {
+	const [type, ...rest] = Object.keys(action)
+	if (rest.length || !ACTIONS[type]) {
+		throw new Error(`unknown preAction: ${JSON.stringify(action)}`)
 	}
-}
-
-function resolveThemes(entry, override) {
-	const base = entry.themes || defaults.themes || ['dark']
-	if (!override || override === 'both') return base
-	return base.includes(override) ? [override] : []
-}
-
-function pickFilename(entry, theme) {
-	if (theme === 'light' && entry.lightFilename) return entry.lightFilename
-	return entry.filename
-}
-
-function stripPng(s) {
-	return s.replace(/\.png$/, '')
-}
-
-async function fileExists(p) {
-	return fs.access(p).then(
-		() => true,
-		() => false,
-	)
+	await ACTIONS[type](page, action[type])
 }
 
 function sleep(ms) {
 	return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-function parseArgs(argv) {
-	const out = {
-		only: null,
-		theme: null,
-		dryRun: false,
-		list: false,
-		serve: false,
-		help: false,
-	}
-	for (const a of argv) {
-		if (a === '--dry-run') out.dryRun = true
-		else if (a === '--list') out.list = true
-		else if (a === '--serve') out.serve = true
-		else if (a === '--help' || a === '-h') out.help = true
-		else if (a.startsWith('--only='))
-			out.only = a
-				.slice(7)
-				.split(',')
-				.map((s) => s.trim())
-				.filter(Boolean)
-		else if (a.startsWith('--theme=')) out.theme = a.slice(8)
-		else {
-			console.error(`Unknown arg: ${a}\n${USAGE}`)
-			process.exit(1)
-		}
-	}
-	return out
-}
+void main(readOptions())

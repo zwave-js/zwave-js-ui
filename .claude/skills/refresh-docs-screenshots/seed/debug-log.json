@@ -1,0 +1,96 @@
+[
+	{
+		"level": "INFO",
+		"module": "GATEWAY",
+		"msg": "Loading custom devices from /usr/src/app/store/customDevices.json"
+	},
+	{
+		"level": "INFO",
+		"module": "GATEWAY",
+		"msg": "Loaded 1 custom Hass devices configurations"
+	},
+	{
+		"level": "INFO",
+		"module": "APP",
+		"msg": "Application path: /usr/src/app"
+	},
+	{
+		"level": "INFO",
+		"module": "APP",
+		"msg": "Store path: /usr/src/app/store"
+	},
+	{
+		"level": "INFO",
+		"module": "Z-WAVE",
+		"msg": "Connecting to tcp://127.0.0.1:5555"
+	},
+	{
+		"level": "INFO",
+		"module": "Z-WAVE",
+		"msg": "Driver ready"
+	},
+	{
+		"level": "INFO",
+		"module": "Z-WAVE",
+		"msg": "Network is fully alive"
+	},
+	{
+		"level": "INFO",
+		"module": "GATEWAY",
+		"msg": "Subscribing to MQTT topic zwave/_CLIENTS/zwavejs2mqtt/api/+/set"
+	},
+	{
+		"node": 2,
+		"dir": "·",
+		"label": "GET_NODE_PROTOCOL_INFO_REQUEST",
+		"body": "protocol = Z-Wave, listening, routing"
+	},
+	{
+		"node": 2,
+		"dir": "«",
+		"label": "CONFIGURATION_GET",
+		"body": "parameter #1, valueSize = 1"
+	},
+	{
+		"node": 2,
+		"dir": "·",
+		"label": "CONFIGURATION_REPORT",
+		"body": "parameter #1: 0 (default)"
+	},
+	{
+		"level": "INFO",
+		"module": "Z-WAVE",
+		"msg": "Z-Wave network value updated: nodeId=4 cmdClass=Door Lock value=Mode → 0xff"
+	},
+	{
+		"node": 4,
+		"dir": "«",
+		"label": "DOOR_LOCK_OPERATION_GET"
+	},
+	{
+		"node": 4,
+		"dir": "·",
+		"label": "DOOR_LOCK_OPERATION_REPORT",
+		"body": "currentMode = Secured, doorStatus = closed, latchStatus = closed, boltStatus = locked"
+	},
+	{
+		"level": "DEBUG",
+		"module": "Z-WAVE",
+		"msg": "Bound to driver events for node 5"
+	},
+	{
+		"level": "DEBUG",
+		"module": "Z-WAVE",
+		"msg": "Bound to driver events for node 6"
+	},
+	{
+		"level": "VERBOSE",
+		"module": "Z-WAVE",
+		"msg": "Pinging node 7 to keep it awake"
+	},
+	{
+		"level": "INFO",
+		"module": "Z-WAVE",
+		"msg": "Backup completed: store-2026-04-30.tar.gz"
+	}
+]

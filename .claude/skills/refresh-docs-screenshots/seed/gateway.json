@@ -1,8 +1,8 @@
 {
 	"devices": [
 		{
-			"value": "271-64-3",
-			"name": "[271-64-3] Dimmer 6 (Aeon Labs)",
+			"value": "134-64-3",
+			"name": "[134-64-3] Dimmer 6 (Aeon Labs)",
 			"values": [
 				{
 					"id": "38-0-currentValue",
@@ -46,8 +46,8 @@
 			]
 		},
 		{
-			"value": "271-96-3",
-			"name": "[271-96-3] Smart Switch 6 (Aeon Labs)",
+			"value": "134-96-3",
+			"name": "[134-96-3] Smart Switch 6 (Aeon Labs)",
 			"values": [
 				{
 					"id": "37-0-currentValue",
@@ -91,7 +91,7 @@
 	],
 	"values": [
 		{
-			"device": ["271-64-3", "271-96-3"],
+			"device": ["134-64-3", "134-96-3"],
 			"value": {
 				"id": "50-0-value-66049",
 				"commandClass": 50,
@@ -110,7 +110,7 @@
 			"pollInterval": 60
 		},
 		{
-			"device": "271-64-3",
+			"device": "134-64-3",
 			"value": {
 				"id": "38-0-currentValue",
 				"commandClass": 38,
