@@ -22,38 +22,21 @@
 								></v-select>
 							</v-col>
 							<v-col v-if="editedValue.node" cols="12">
-								<v-select
+								<v-autocomplete
 									v-model="editedValue.value"
 									label="Value"
 									required
 									return-object
-									item-title="label"
+									:item-title="getValueTitle"
 									:rules="validValue"
 									item-value="id"
 									:items="editedValue.node.values"
 								>
-									<template #selection="{ item }">
-										{{
-											(item.raw.label || item.raw.id) +
-											(item.raw.endpoint > 1
-												? ' - Endpoint ' +
-													item.raw.endpoint
-												: '')
-										}}
-									</template>
 									<template
 										#item="{ item, props: itemProps }"
 									>
 										<v-list-item
 											v-bind="itemProps"
-											:title="
-												(item.raw.label ||
-													item.raw.id) +
-												(item.raw.endpoint > 0
-													? ' - Endpoint ' +
-														item.raw.endpoint
-													: '')
-											"
 											:subtitle="
 												item.raw.description ||
 												'No description available'
@@ -61,7 +44,7 @@
 										>
 										</v-list-item>
 									</template>
-								</v-select>
+								</v-autocomplete>
 							</v-col>
 							<v-col v-if="editedValue.value" cols="12">
 								<ValueID
@@ -103,6 +86,7 @@
 
 <script>
 import { defineAsyncComponent } from 'vue'
+import { getValueTitle } from '@/lib/utils'
 
 export default {
 	components: {
@@ -141,6 +125,7 @@ export default {
 		}
 	},
 	methods: {
+		getValueTitle,
 		async handleSave() {
 			const result = await this.$refs.form.validate()
 			if (result.valid) {
