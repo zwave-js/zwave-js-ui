@@ -82,6 +82,7 @@
 				{ "settle": 600 },
 				{ "click": "#properties button:has-text('Diagnose')" },
 				{ "wait": ".v-overlay--active.v-dialog" },
+				{ "exec": "const d = __findComponent((c) => typeof c?.checkHealth === 'function' && c.activeNode); d.mode = 'Route'; d.targetNode = d.nodes.find((n) => n.id === 2); d.results = Array.from({ length: 5 }, (_, i) => ({ round: i + 1, numNeighbors: 2, rating: 8, failedPingsToSource: 0, failedPingsToTarget: 0, minPowerlevelSource: 6, minPowerlevelTarget: 6 })); d.averages = { rating: 8, numNeighbors: 2 }; d.resultsTargetNode = 2;" },
 				{ "settle": 1000 }
 			]
 		},

@@ -28,7 +28,7 @@ Options (`node capture.mjs --help`):
 - `--list`: print the entry names
 - `--serve`: start the seeded app and keep it running, to try selectors for a new entry. It prints the URL.
 
-Each image prints `new`, `updated` or `error: ...`, and the exit code is 2 if any failed. If the app doesn't start, the error names a folder with `mock-server.log` and `backend.log`.
+Each image prints `new`, `updated` or `error: ...`, and the exit code is 2 if any failed. If the app doesn't start or an image fails, the run prints `Logs kept in <folder>`, with `mock-server.log` and `backend.log` in it.
 
 Afterwards, look at every changed image (`git status docs/_images`) before you commit. Check that each one shows what the docs page around it describes.
 

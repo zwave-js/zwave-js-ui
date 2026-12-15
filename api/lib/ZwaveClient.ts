@@ -9749,6 +9749,11 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 				this._nodes.set(node.id, node)
 				this.emitNodeUpdate(node)
 			}
+			logger.info(
+				`Loaded ${fakeNodes.length} fake nodes from ${fakeNodesFile}`,
+			)
+		} else if (process.env.FAKE_NODES_FILE) {
+			logger.warn(`FAKE_NODES_FILE not found: ${fakeNodesFile}`)
 		}
 	}
 

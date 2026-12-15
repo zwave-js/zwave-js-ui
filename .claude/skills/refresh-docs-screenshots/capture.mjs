@@ -4,7 +4,7 @@
 import { chromium } from 'playwright'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { readFileSync } from 'node:fs'
+import { createWriteStream, readFileSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import { createServer } from 'node:net'
 import os from 'node:os'
@@ -55,28 +55,44 @@ if (args.list) {
 	process.exit(0)
 }
 
+const unknown = (args.only || []).filter(
+	(n) => !allEntries.some((e) => stripPng(e.filename) === n),
+)
+if (unknown.length) {
+	console.error(`Unknown entries: ${unknown.join(', ')} (see --list)`)
+	process.exit(1)
+}
+if (args.theme && !['dark', 'light', 'both'].includes(args.theme)) {
+	console.error(`Invalid --theme: ${args.theme}\n${USAGE}`)
+	process.exit(1)
+}
+
 const entries = args.only
 	? allEntries.filter((e) => args.only.includes(stripPng(e.filename)))
 	: allEntries
 
-if (entries.length === 0) {
+if (!entries.some((e) => resolveThemes(e, args.theme).length)) {
 	console.error('No matching manifest entries.')
 	process.exit(1)
 }
 
 let stack
 let browser
+// set by startStack as soon as there is something to clean up
+let cleanup = async () => {}
 
 void main()
 
 async function main() {
+	for (const sig of ['SIGINT', 'SIGTERM']) {
+		process.once(sig, () => {
+			void cleanup().then(() => process.exit(130))
+		})
+	}
+
 	stack = process.env.SCREENSHOT_BASE_URL
 		? { baseUrl: process.env.SCREENSHOT_BASE_URL, stop: async () => {} }
 		: await startStack()
-
-	process.once('SIGINT', () => {
-		void stack.stop().then(() => process.exit(130))
-	})
 
 	if (args.serve) {
 		console.log('Serving, press Ctrl+C to stop')
@@ -84,6 +100,7 @@ async function main() {
 	}
 
 	const results = []
+	let failed = []
 	try {
 		browser = await chromium.launch()
 		for (const entry of entries) {
@@ -95,12 +112,12 @@ async function main() {
 				console.log(`${status.padEnd(12)} ${filename} (${theme})`)
 			}
 		}
+		failed = results.filter((r) => r.status.startsWith('error'))
 	} finally {
 		await browser?.close()
-		await stack.stop()
+		await stack.stop({ keepLogs: failed.length > 0 })
 	}
 
-	const failed = results.filter((r) => r.status.startsWith('error'))
 	console.log(
 		`\n${results.length - failed.length}/${results.length} captured`,
 	)
@@ -116,27 +133,29 @@ async function startStack() {
 
 	const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'zui-screenshots-'))
 	const storeDir = path.join(tmp, 'store')
-	await fs.mkdir(storeDir)
 	const mockPort = await freePort()
 	const httpPort = await freePort()
 	const baseUrl = `http://127.0.0.1:${httpPort}`
 
-	await fs.writeFile(
-		path.join(storeDir, 'settings.json'),
-		JSON.stringify(await screenshotSettings(mockPort), null, '\t'),
-	)
-	await fs.copyFile(
-		path.join(SEED_DIR, 'scenes.json'),
-		path.join(storeDir, 'scenes.json'),
-	)
-
 	const children = []
 	const stop = async ({ keepLogs = false } = {}) => {
 		await Promise.all(children.map(stopChild))
-		if (!keepLogs) await fs.rm(tmp, { recursive: true, force: true })
+		if (keepLogs) console.error(`Logs kept in ${tmp}`)
+		else await fs.rm(tmp, { recursive: true, force: true })
 	}
+	cleanup = stop
 
 	try {
+		await fs.mkdir(storeDir)
+		await fs.writeFile(
+			path.join(storeDir, 'settings.json'),
+			JSON.stringify(await screenshotSettings(mockPort), null, '\t'),
+		)
+		await fs.copyFile(
+			path.join(SEED_DIR, 'scenes.json'),
+			path.join(storeDir, 'scenes.json'),
+		)
+
 		const mock = startChild(
 			'mock-server',
 			[
@@ -148,6 +167,9 @@ async function startStack() {
 				path.join(SEED_DIR, 'mock-server'),
 				'-p',
 				String(mockPort),
+				// auth is off, so keep both servers off the network
+				'-i',
+				'127.0.0.1',
 			],
 			{},
 			tmp,
@@ -160,6 +182,7 @@ async function startStack() {
 			['--experimental-strip-types', 'api/bin/www.ts'],
 			{
 				STORE_DIR: storeDir,
+				HOST: '127.0.0.1',
 				PORT: String(httpPort),
 				FAKE_NODES_FILE: path.join(SEED_DIR, 'fakeNodes.seed.json'),
 			},
@@ -167,15 +190,14 @@ async function startStack() {
 		)
 		children.push(backend)
 		await waitForHttp(baseUrl, 60000)
-		// logged right before the fake nodes load
-		await waitForOutput(backend, 'Scanning network', 60000)
+		await waitForOutput(backend, 'fake nodes from', 60000)
 	} catch (e) {
 		await stop({ keepLogs: true })
-		throw new Error(`${e.message} (logs in ${tmp})`)
+		throw e
 	}
 
 	console.log(`App running on ${baseUrl}, store in ${storeDir}\n`)
-	return { baseUrl, stop: () => stop() }
+	return { baseUrl, stop }
 }
 
 // The shared mock-stick fixture, minus anything that adds dialogs, toasts or
@@ -214,30 +236,37 @@ function startChild(name, argv, env, logDir) {
 	})
 	child.name = name
 	child.output = ''
+	child.logFile = createWriteStream(path.join(logDir, `${name}.log`))
 	const log = (chunk) => {
 		child.output += chunk
-		void fs.appendFile(path.join(logDir, `${name}.log`), chunk)
+		child.logFile.write(chunk)
 	}
 	child.stdout.on('data', log)
 	child.stderr.on('data', log)
+	// 'close' fires after the last stdout/stderr chunk, unlike 'exit'
+	child.closed = once(child, 'close').then(
+		() => new Promise((resolve) => child.logFile.end(resolve)),
+	)
 	return child
 }
 
 async function stopChild(child) {
-	if (child.exitCode !== null || child.signalCode !== null) return
-	const exited = once(child, 'exit')
-	child.kill('SIGTERM')
-	const timer = setTimeout(() => child.kill('SIGKILL'), 5000)
-	await exited
-	clearTimeout(timer)
+	if (child.exitCode === null && child.signalCode === null) {
+		child.kill('SIGTERM')
+		const timer = setTimeout(() => child.kill('SIGKILL'), 5000)
+		await once(child, 'exit')
+		clearTimeout(timer)
+	}
+	await child.closed
 }
 
 async function waitForOutput(child, text, timeout) {
 	const end = Date.now() + timeout
 	while (!child.output.includes(text)) {
-		if (child.exitCode !== null) throw new Error(`${child.name} exited`)
+		if (child.exitCode !== null || child.signalCode !== null)
+			throw new Error(`${child.name} exited`)
 		if (Date.now() > end)
-			throw new Error(`no "${text}" within ${timeout}ms`)
+			throw new Error(`${child.name}: no "${text}" within ${timeout}ms`)
 		await sleep(200)
 	}
 }
@@ -286,8 +315,13 @@ async function captureOne(entry, theme, outPath) {
 		if (defaults.settleAfterRoute) {
 			await page.waitForTimeout(defaults.settleAfterRoute)
 		}
-		for (const a of entry.preActions || []) {
-			await runAction(page, a)
+		for (const [i, a] of (entry.preActions || []).entries()) {
+			try {
+				await runAction(page, a)
+			} catch (e) {
+				e.message = `preAction ${i + 1} ${JSON.stringify(a)}: ${e.message}`
+				throw e
+			}
 		}
 		if (args.dryRun) return 'dry-run'
 		await fs.mkdir(path.dirname(outPath), { recursive: true })
@@ -295,8 +329,9 @@ async function captureOne(entry, theme, outPath) {
 		await takeScreenshot(page, entry, outPath)
 		return existed ? 'updated' : 'new'
 	} catch (e) {
-		const msg = (e.message || String(e)).split('\n')[0]
-		return `error: ${msg.slice(0, 80)}`
+		// Playwright puts the selector and call log on the following lines
+		const msg = (e.message || String(e)).split('\n').slice(0, 3)
+		return `error: ${msg.join('\n  ')}`
 	} finally {
 		await ctx.close()
 	}
@@ -309,9 +344,7 @@ function pageStore() {
 		.__vue_app__.config.globalProperties.$pinia._s.get('base')
 }
 
-// Runs in the page: returns the first mounted component whose proxy matches.
-// Walks from the mount point because production builds don't set
-// app._instance; for `exec` preActions that need a component, e.g. the graph.
+// Runs in the page: first mounted component whose proxy matches (production builds don't set app._instance)
 function findComponent(match) {
 	const stack = [document.querySelector('#app')?._vnode]
 	while (stack.length) {
@@ -343,13 +376,15 @@ async function takeScreenshot(page, entry, outPath) {
 		if (!box)
 			throw new Error(`clip selector matched no box: ${clip.selector}`)
 		const pad = clip.padding ?? 0
+		const x = Math.max(0, box.x - pad)
+		const y = Math.max(0, box.y - pad)
 		await page.screenshot({
 			path: outPath,
 			clip: {
-				x: Math.max(0, box.x - pad),
-				y: Math.max(0, box.y - pad),
-				width: box.width + pad * 2,
-				height: box.height + pad * 2,
+				x,
+				y,
+				width: box.x + box.width + pad - x,
+				height: box.y + box.height + pad - y,
 			},
 		})
 	} else if (clip) {
