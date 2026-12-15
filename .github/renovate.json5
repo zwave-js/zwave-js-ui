@@ -29,7 +29,7 @@
     {
       // Raise together with engines.node
       "matchPackageNames": ["@types/node"],
-      "allowedVersions": "<21"
+      "allowedVersions": "<25"
     },
     {
       // engines.node is the lowest Node any image ships: Alpine's nodejs on 32-bit ARM

@@ -85,7 +85,7 @@ Each agent provides:
 
 **Backend**:
 
-- Node.js 20.19+
+- Node.js 24.18.1+
 - TypeScript 5.x
 - Express.js
 - Socket.IO

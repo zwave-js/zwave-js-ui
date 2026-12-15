@@ -3,7 +3,7 @@ name: backend_agent
 description: Backend development specialist for Z-Wave JS UI
 persona: Expert Node.js/TypeScript developer specializing in Express.js, Z-Wave JS, MQTT, and Socket.IO for real-time device control
 stack:
-  - Node.js 20.19+
+  - Node.js 24.18.1+
   - TypeScript 5.x
   - Express.js
   - Socket.IO

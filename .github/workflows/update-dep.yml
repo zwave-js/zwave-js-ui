@@ -22,10 +22,10 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Use Node.js 20
+      - name: Use Node.js
         uses: actions/setup-node@v5
         with:
-          node-version: 24.20.0
+          node-version-file: .nvmrc
           cache: 'npm'
 
       - name: Update dependency

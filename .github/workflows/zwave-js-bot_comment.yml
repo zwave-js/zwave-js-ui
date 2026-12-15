@@ -14,10 +14,6 @@ jobs:
       (github.event.comment.user.login != 'zwave-js-bot' && github.event.comment.user.login != 'zwave-js-assistant[bot]')
 
     runs-on: [ubuntu-latest]
-    strategy:
-      matrix:
-        node-version: [20.x]
-
     steps:
       - name: Checkout master branch
         uses: actions/checkout@v5
@@ -118,10 +114,6 @@ jobs:
       (github.event.comment.user.login != 'zwave-js-bot' && github.event.comment.user.login != 'zwave-js-assistant[bot]')
 
     runs-on: [ubuntu-latest]
-    strategy:
-      matrix:
-        node-version: [20.x]
-
     steps:
       - name: Checkout master branch
         uses: actions/checkout@v5
@@ -214,10 +206,6 @@ jobs:
       (github.event.comment.user.login != 'zwave-js-bot' && github.event.comment.user.login != 'zwave-js-assistant[bot]')
 
     runs-on: [ubuntu-latest]
-    strategy:
-      matrix:
-        node-version: [20.x]
-
     steps:
       - name: Checkout master branch
         uses: actions/checkout@v5
