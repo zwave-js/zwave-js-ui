@@ -18,6 +18,7 @@ Node.js version: see `.nvmrc` (`engines.node` in `package.json` is the minimum).
 ```bash
 npm ci                 # install dependencies
 npm run fake-stick     # mock Z-Wave controller on tcp://localhost:5555 (config: server_config.js)
+npm run dev:settings   # write store/settings.json for the mock stick (--mqtt keeps MQTT on, --force overwrites)
 npm run dev:server     # backend dev server on :8091 (nodemon, debugger on :7004)
 npm run dev            # frontend dev server on :8092, proxies the API to :8091
 
@@ -39,10 +40,13 @@ Never commit build output or runtime data: `dist/`, `server/`, `build/`, `store/
 
 1. `npm run lint-fix`, then `npm run lint`. Both must pass.
 2. `npm run test`. All tests must pass.
-3. For behaviour changes, check the change in the running app: start `fake-stick`, `dev:server` and `dev`, then open <http://localhost:8092>. `.github/workflows/test-application.yml` has a working `store/settings.json` for the mock stick.
+3. For behaviour changes, check the change in the running app: run `dev:settings` once, start `fake-stick`, `dev:server` and `dev`, then open <http://localhost:8092>.
 
 ## Commits and PRs
 
+Follow [`AI_POLICY.md`](AI_POLICY.md): a human must review and be able to explain every change, and agents never post comments or open PRs on their own.
+
+- Before working on an issue, search open and recently closed PRs for the same fix (`gh pr list --state all --search "<issue number> OR <key terms>"`). If one exists, stop and report it instead of opening a duplicate.
 - Use [Conventional Commits](https://www.conventionalcommits.org/) for commits and PR titles: `type(scope): description`.
   - `feat(ui): add device configuration panel`
   - `fix(api): resolve connection timeout`
