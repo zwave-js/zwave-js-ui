@@ -2169,7 +2169,10 @@ app.post(
 	},
 )
 
-app.use('/api/floorplans', floorPlansRouter(isAuthenticated))
+app.use(
+	'/api/floorplans',
+	floorPlansRouter(isAuthenticated, () => gw?.zwave),
+)
 
 app.get(
 	'/api/snippet',
