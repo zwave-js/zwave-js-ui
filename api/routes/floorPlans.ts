@@ -207,7 +207,9 @@ export default function floorPlansRouter(
 				await receiveFile(req, res)
 			} catch (error) {
 				if (error.code === 'LIMIT_FILE_SIZE') {
-					throw new InputError(`File is larger than ${MAX_FILE_MB} MB`)
+					throw new InputError(
+						`File is larger than ${MAX_FILE_MB} MB`,
+					)
 				}
 				if (error.name === 'MulterError') {
 					throw new InputError(error.message)
