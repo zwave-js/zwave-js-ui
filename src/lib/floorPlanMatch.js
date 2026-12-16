@@ -27,8 +27,13 @@ export function localNodes(nodes, homeHex) {
 		}))
 }
 
-const norm = (s) => (s ?? '').trim().toLowerCase()
-const generic = (name) => !name || /^nodeid \d+$/.test(norm(name))
+// some nodes report a lone NUL as their name: control characters don't count
+const norm = (s) =>
+	(s ?? '')
+		.replace(/\p{Cc}/gu, '')
+		.trim()
+		.toLowerCase()
+const generic = (name) => /^(nodeid \d+)?$/.test(norm(name))
 const LEVELS = { 3: 'certain', 2: 'likely', 1: 'possible' }
 
 /**

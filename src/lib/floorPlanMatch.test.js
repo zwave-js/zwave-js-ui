@@ -83,6 +83,7 @@ describe('floorPlanMatch', () => {
 		const ids = { homeId: 'cdfbb3c7', nodeId: 14, deviceId: '57-1-17479' }
 		expect(score({ ...ids, name: 'NodeID 14' }, unnamed)).toBe(3)
 		expect(score({ ...ids, name: null })).toBe(3)
+		expect(score({ ...ids, name: '\u0000' })).toBe(3)
 		// ...but a real name that differs is worth a look
 		expect(score({ ...ids, name: 'Old thermostat' })).toBe(0)
 		// and a generic name on another network proves nothing
