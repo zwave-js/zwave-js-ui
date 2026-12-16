@@ -81,9 +81,20 @@
 						</v-list-item>
 						<v-list-item
 							prepend-icon="download"
-							@click="exportMaps"
+							@click="exportMaps(false)"
 						>
-							<v-list-item-title>Export…</v-list-item-title>
+							<v-list-item-title
+								>Export current map…</v-list-item-title
+							>
+						</v-list-item>
+						<v-list-item
+							v-if="floorPlans.maps.length > 1"
+							prepend-icon="checklist"
+							@click="exportMaps(true)"
+						>
+							<v-list-item-title
+								>Export selected maps…</v-list-item-title
+							>
 						</v-list-item>
 						<v-list-item prepend-icon="upload" @click="importMaps">
 							<v-list-item-title>Import…</v-list-item-title>
@@ -567,11 +578,45 @@ export default {
 					})),
 			)
 		},
-		async exportMaps() {
+		/** checkboxes to pick maps, with one on top that sets them all */
+		exportMapInputs() {
+			const maps = this.floorPlans.maps
+			const key = (m) => `map-${m.id}`
+			return [
+				{
+					type: 'checkbox',
+					label: 'All maps',
+					key: 'all',
+					default: false,
+					hint: 'Select at least one map',
+					rules: [
+						(_, values) =>
+							maps.some((m) => values[key(m)]) ||
+							'Select at least one map',
+					],
+					onChange: (values, checked) => {
+						for (const m of maps) values[key(m)] = checked
+					},
+				},
+				...maps.map((m) => ({
+					type: 'checkbox',
+					label: m.name,
+					key: key(m),
+					default: m.id === this.currentMap.id,
+					onChange: (values, checked) => {
+						values.all = maps.every((x) =>
+							x.id === m.id ? checked : values[key(x)],
+						)
+					},
+				})),
+			]
+		},
+		/** @param select let the user pick the maps, instead of the current one */
+		async exportMaps(select) {
+			const current = this.currentMap
 			const today = new Date()
 			const pad = (n) => String(n).padStart(2, '0')
 			const fileName = `zwjsui_floorplan_${today.getFullYear()}${pad(today.getMonth() + 1)}${pad(today.getDate())}.json`
-			const several = this.floorPlans.maps.length > 1
 			// Chrome and Edge (on https or localhost) can ask where to save;
 			// elsewhere the browser decides, a page can't see the folder
 			const canPick = 'showSaveFilePicker' in window
@@ -579,33 +624,14 @@ export default {
 				? 'Your browser asks where to save it.'
 				: "It goes to your browser's downloads folder, or your browser asks where to save it if it's set to ask."
 			const res = await this.app.confirm(
-				'Export floorplans',
-				`Saves the maps with their pictures and node positions, to import here or on another install. ${where}`,
+				select ? 'Export selected maps' : 'Export current map',
+				`Saves ${select ? 'the maps with their pictures' : `"${escapeHtml(current.name)}" with its pictures`} and node positions, to import here or on another install. ${where}`,
 				'info',
 				{
 					confirmText: 'Export',
 					width: 450,
 					inputs: [
-						...(several
-							? [
-									{
-										type: 'list',
-										label: 'Maps',
-										key: 'which',
-										items: [
-											{
-												title: `This map (${this.currentMap.name})`,
-												value: 'current',
-											},
-											{
-												title: `All ${this.floorPlans.maps.length} maps`,
-												value: 'all',
-											},
-										],
-										default: 'current',
-									},
-								]
-							: []),
+						...(select ? this.exportMapInputs() : []),
 						{
 							type: 'text',
 							label: 'File name',
@@ -640,7 +666,11 @@ export default {
 				}
 			}
 			try {
-				const ids = res.which === 'all' ? [] : [this.currentMap.id]
+				const ids = select
+					? this.floorPlans.maps
+							.filter((m) => res[`map-${m.id}`])
+							.map((m) => m.id)
+					: [current.id]
 				const out = await ConfigApis.exportFloorPlans(ids)
 				if (!out.success) throw Error(out.message)
 				const blob = new Blob([JSON.stringify(out.data)], {

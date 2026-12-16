@@ -79,6 +79,9 @@
 									v-model="values[input.key]"
 									:rules="inputProps[input.key].rules"
 									:label="input.label"
+									@update:model-value="
+										inputProps[input.key].onChange($event)
+									"
 									:hint="input.hint"
 									:hide-details="!input.hint"
 									:persistent-hint="!!input.hint"
