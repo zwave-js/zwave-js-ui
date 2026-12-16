@@ -13,6 +13,7 @@
   - [Accessing From Behind a Proxy](usage/reverse-proxy.md)
   - [Driver function](usage/driver_function.md)
   - [Nodes Healthcheck](usage/nodes_healthcheck.md)
+  - [Floorplans](usage/floorplans.md)
   - [Zniffer](usage/zniffer.md)
   - [Groups](usage/groups.md)
   - [Configuration Templates](usage/configuration-templates.md)
