@@ -41,6 +41,7 @@ export const DEVICE_KEY = /^zwave:[0-9a-f]+:\d+$/
 /** Map ids and image file names end up in file paths: only the shapes the server writes */
 const MAP_ID = /^[\w-]+$/
 const IMAGE_NAME = /^[\w-]+\.(png|jpg|webp)$/
+const IMPORTED_SUFFIX = / \(imported(?: \d+)?\)$/
 
 export const DEFAULT_LAYERS = {
 	routes: true,
@@ -965,11 +966,12 @@ export class FloorPlans {
 			const taken = new Set(data.maps.map((m) => m.name))
 			const freeName = (wanted: string) => {
 				let name = wanted
+				// a copy of "House (imported)" is "House (imported 2)"
+				const base = wanted.replace(IMPORTED_SUFFIX, '')
 				for (let i = 1; taken.has(name); i++) {
 					const suffix = i === 1 ? ' (imported)' : ` (imported ${i})`
 					name =
-						wanted.slice(0, MAX_NAME_LENGTH - suffix.length) +
-						suffix
+						base.slice(0, MAX_NAME_LENGTH - suffix.length) + suffix
 				}
 				taken.add(name)
 				return name

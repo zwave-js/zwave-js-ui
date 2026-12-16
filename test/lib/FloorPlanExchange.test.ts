@@ -200,6 +200,18 @@ describe('#FloorPlanExchange', () => {
 		const again = await dst.importMaps(parsed, none)
 		expect(again.maps[0].name).toBe('House (imported 2)')
 		expect(again.placed).toBe(0)
+		// a copy of an imported map gets the next number, not a second suffix
+		for (const [name, copy] of [
+			['House (imported)', 'House (imported 3)'],
+			['House (imported 2)', 'House (imported 4)'],
+			['Shed (imported)', 'Shed (imported)'],
+		]) {
+			const { maps } = await dst.importMaps(
+				{ ...parsed, maps: [{ ...parsed.maps[0], name }] },
+				none,
+			)
+			expect(maps[0].name).toBe(copy)
+		}
 		// every entry needs a decision, one device per entry, and only
 		// entries the file has
 		await expect(
