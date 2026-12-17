@@ -2858,13 +2858,17 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 
 		const toReturn = {}
 		// when accessing the controller memory, the Z-Wave radio must be turned off with to avoid resource conflicts and inconsistent data
-		await this._driver.controller.toggleRF(false)
-		for (const [nodeId, node] of this._nodes) {
-			await this.getNodeNeighbors(nodeId, true, false)
-			toReturn[nodeId] = node.neighbors
+		const { controller } = this._driver
+		await controller.toggleRF(false)
+		try {
+			for (const [nodeId, node] of this._nodes) {
+				await this.getNodeNeighbors(nodeId, true, false)
+				toReturn[nodeId] = node.neighbors
+			}
+		} finally {
+			// turn rf back to on
+			await controller.toggleRF(true)
 		}
-		// turn rf back to on
-		await this._driver.controller.toggleRF(true)
 
 		return toReturn
 	}

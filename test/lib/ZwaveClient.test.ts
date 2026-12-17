@@ -788,6 +788,78 @@ describe('#ZwaveClient', () => {
 		})
 	})
 
+	describe('#refreshNeighbors()', () => {
+		let client: ZwaveClient
+		let toggleRF: ReturnType<typeof vi.fn>
+		let getNodeNeighbors: ReturnType<typeof vi.fn>
+
+		beforeEach(() => {
+			vi.useFakeTimers()
+			toggleRF = vi.fn().mockResolvedValue(true)
+			getNodeNeighbors = vi.fn((id: number) =>
+				Promise.resolve(id === 2 ? [1, 3] : [1, 2]),
+			)
+			client = createClient()
+			client['_driverReady'] = true
+			client['_nodes'] = new Map([
+				[2, { id: 2 }],
+				[3, { id: 3, neighbors: [1] }],
+			]) as any
+			client['_driver'] = {
+				controller: {
+					nodes: new Map([
+						[2, { protocol: Protocols.ZWave }],
+						[3, { protocol: Protocols.ZWave }],
+					]),
+					getNodeNeighbors,
+					toggleRF,
+				},
+			} as any
+			client['logNode'] = vi.fn()
+			client['sendToSocket'] = vi.fn()
+		})
+
+		afterEach(() => {
+			vi.useRealTimers()
+		})
+
+		it('reads every node with the radio off', async () => {
+			expect(await client.refreshNeighbors()).toEqual({
+				2: [1, 3],
+				3: [1, 2],
+			})
+			expect(toggleRF.mock.calls).toEqual([[false], [true]])
+			const [off, on] = toggleRF.mock.invocationCallOrder
+			for (const read of getNodeNeighbors.mock.invocationCallOrder) {
+				expect(read).toBeGreaterThan(off)
+				expect(read).toBeLessThan(on)
+			}
+		})
+
+		it('keeps the old neighbors of a node that cannot be read', async () => {
+			getNodeNeighbors.mockImplementation((id: number) =>
+				id === 3
+					? Promise.reject(new Error('read failed'))
+					: Promise.resolve([1, 3]),
+			)
+			expect(await client.refreshNeighbors()).toEqual({
+				2: [1, 3],
+				3: [1],
+			})
+			expect(toggleRF).toHaveBeenLastCalledWith(true)
+		})
+
+		it('turns the radio back on when the refresh fails', async () => {
+			client.getNodeNeighbors = vi
+				.fn()
+				.mockRejectedValue(new Error('refresh failed'))
+			await expect(client.refreshNeighbors()).rejects.toThrow(
+				'refresh failed',
+			)
+			expect(toggleRF).toHaveBeenLastCalledWith(true)
+		})
+	})
+
 	describe('#scheduled checks', () => {
 		const clients: ZwaveClient[] = []
 
