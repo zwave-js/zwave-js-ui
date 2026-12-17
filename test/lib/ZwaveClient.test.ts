@@ -3,6 +3,7 @@ import { Protocols } from '@zwave-js/core'
 import { ProvisioningEntryStatus } from 'zwave-js'
 import ZwaveClient, { MAX_CACHED_SNIPPETS } from '../../api/lib/ZwaveClient.ts'
 import jsonStore from '../../api/lib/jsonStore.ts'
+import { socketEvents } from '../../api/lib/SocketEvents.ts'
 
 // Tests that only touch `throttledFunctions` skip the real constructor with
 // `createClient()`; tests that need instance-field callbacks run it through
@@ -836,6 +837,14 @@ describe('#ZwaveClient', () => {
 			}
 		})
 
+		it('sends the new neighbors to all clients', async () => {
+			await client.refreshNeighbors()
+			expect(vi.mocked(client['sendToSocket']).mock.calls).toEqual([
+				[socketEvents.nodeUpdated, { id: 2, neighbors: [1, 3] }, true],
+				[socketEvents.nodeUpdated, { id: 3, neighbors: [1, 2] }, true],
+			])
+		})
+
 		it('keeps the old neighbors of a node that cannot be read', async () => {
 			getNodeNeighbors.mockImplementation((id: number) =>
 				id === 3
@@ -846,6 +855,7 @@ describe('#ZwaveClient', () => {
 				2: [1, 3],
 				3: [1],
 			})
+			expect(client['sendToSocket']).toHaveBeenCalledTimes(1)
 			expect(toggleRF).toHaveBeenLastCalledWith(true)
 		})
 

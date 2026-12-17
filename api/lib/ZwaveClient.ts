@@ -2862,7 +2862,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 		await controller.toggleRF(false)
 		try {
 			for (const [nodeId, node] of this._nodes) {
-				await this.getNodeNeighbors(nodeId, true, false)
+				await this.getNodeNeighbors(nodeId, true)
 				toReturn[nodeId] = node.neighbors
 			}
 		} finally {
