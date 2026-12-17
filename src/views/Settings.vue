@@ -2959,7 +2959,6 @@ export default {
 			if (result.valid) {
 				try {
 					this.saving = true
-					useBaseStore().resetNodes()
 					const data = await ConfigApis.updateConfig(
 						this.getSettingsJSON(),
 					)
@@ -3000,6 +2999,8 @@ export default {
 						if (restartConfirm?.restart) {
 							try {
 								this.saving = true
+								// the driver sends them again once it's ready
+								useBaseStore().resetNodes()
 								const restartData =
 									await ConfigApis.restartGateway()
 								this.saving = false
