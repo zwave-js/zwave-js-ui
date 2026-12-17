@@ -34,6 +34,14 @@ export function plural(count, word, many = `${word}s`) {
 	return `${count} ${count === 1 ? word : many}`
 }
 
+/**
+ * True for a name with nothing to show: missing, or only spaces, control or
+ * format characters (e.g. a NUL or a zero-width space)
+ */
+export function isBlankName(name) {
+	return /^[\s\p{C}]*$/u.test(name ?? '')
+}
+
 export function wait(ms) {
 	return new Promise((r) => setTimeout(r, ms))
 }
