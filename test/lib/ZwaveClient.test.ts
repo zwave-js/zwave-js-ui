@@ -968,33 +968,53 @@ describe('#ZwaveClient', () => {
 			client['_nodeToGroups'] = new Map()
 		})
 
-		it('serializes nothing when no socket is in the channel', async () => {
+		it('emits no value update when no socket is in the values channel', async () => {
+			// Put the only socket in the debug channel
 			joinRooms({ debug: ['a'] })
+
+			// Change a value
 			client.emitValueChanged(valueId, {} as any, true)
 			await nextTick()
+
+			// No room gets an emit
 			expect(to).not.toHaveBeenCalled()
 		})
 
-		it('sends a value to its channel', async () => {
+		it('sends a value update to the values channel', async () => {
+			// Put a socket in the values channel
 			joinRooms({ values: ['a'] })
+
+			// Change a value
 			client.emitValueChanged(valueId, {} as any, true)
 			await nextTick()
+
+			// The values channel gets the value update
 			expect(to).toHaveBeenCalledWith('values')
 			expect(emit).toHaveBeenCalledWith('VALUE_UPDATED', valueId)
 		})
 
-		it('leaves the value to the full node for sockets in the nodes channel', async () => {
+		it('sends a value update only to sockets outside the nodes channel when the full node follows', async () => {
+			// Put socket a in both channels and socket b only in the values channel
 			joinRooms({ values: ['a', 'b'], nodes: ['a'] })
+
+			// Change a value that the full node follows
 			client.emitValueChanged(valueId, {} as any, true, true)
 			await nextTick()
+
+			// The value update goes to the values channel minus the nodes channel
 			expect(to).toHaveBeenCalledWith('values')
 			expect(except).toHaveBeenCalledWith('nodes')
 			expect(emit).toHaveBeenCalledWith('VALUE_UPDATED', valueId)
 
+			// Keep only socket a in both channels
 			emit.mockClear()
 			joinRooms({ values: ['a'], nodes: ['a'] })
+
+			// Change the value again
 			client.emitValueChanged(valueId, {} as any, true, true)
 			await nextTick()
+
+			// No value update is emitted
 			expect(emit).not.toHaveBeenCalled()
 		})
 
@@ -1065,23 +1085,32 @@ describe('#ZwaveClient', () => {
 				client['_supportedAccessControlEndpointIndices'] = () => []
 			})
 
-			it('sends the node to the nodes channel and its values to the other sockets', async () => {
+			it('sends the node only to the nodes channel and its values only to the other sockets', async () => {
+				// Put socket a in both channels and socket b only in the values channel
 				joinRooms({ values: ['a', 'b'], nodes: ['a'] })
+
+				// Mark the node ready
 				onNodeReady()
 				await nextTick()
 
+				// Socket b gets the value and socket a gets the node
 				expect(sent.map(({ event, to }) => ({ event, to }))).toEqual([
 					{ event: 'VALUE_UPDATED', to: ['b'] },
 					{ event: 'NODE_UPDATED', to: ['a'] },
 				])
+
+				// The node update carries the same value object
 				expect(sent[0].data).toBe(targetValue)
 				expect(sent[1].data.values['37-0-targetValue']).toBe(
 					targetValue,
 				)
 			})
 
-			it('sends the node to a socket that joins the nodes channel before the emits run', async () => {
+			it('sends only the node to a socket that joins the nodes channel before the emits run', async () => {
+				// Put the socket only in the values channel
 				joinRooms({ values: ['a'] })
+
+				// Mark the node ready and join the nodes channel before the emits run
 				onNodeReady()
 				client['socket'].sockets.adapter.rooms.set(
 					'nodes',
@@ -1089,6 +1118,7 @@ describe('#ZwaveClient', () => {
 				)
 				await nextTick()
 
+				// The socket gets the node and no value update
 				expect(sent.map(({ event, to }) => ({ event, to }))).toEqual([
 					{ event: 'NODE_UPDATED', to: ['a'] },
 				])
