@@ -3347,7 +3347,6 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 		if (!this.socket) return
 
 		const channel = eventToChannel[evtName]
-		// break the sync loop to let the event loop continue #2676
 		process.nextTick(() => {
 			if (hasSocketsInRoom(this.socket, channel, except)) {
 				this.socket.to(channel).except(except).emit(evtName, data)
