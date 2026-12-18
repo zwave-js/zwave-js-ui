@@ -3405,10 +3405,16 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 		// Chatty meshes can produce ~50% no-op value updates (see #4639) and
 		// each one triggers an unnecessary re-render of the nodes table.
 		// MQTT/HASS still get every event via the local 'valueChanged' below.
-		if (changed && fullNodeFollows) {
-			this.sendToSocketExcept(socketEvents.valueUpdated, 'nodes', valueId)
-		} else if (changed) {
-			this.sendToSocket(socketEvents.valueUpdated, valueId)
+		if (changed) {
+			if (fullNodeFollows) {
+				this.sendToSocketExcept(
+					socketEvents.valueUpdated,
+					'nodes',
+					valueId,
+				)
+			} else {
+				this.sendToSocket(socketEvents.valueUpdated, valueId)
+			}
 		}
 
 		this.emit('valueChanged', valueId, node, changed)
