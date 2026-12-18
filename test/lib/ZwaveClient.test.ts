@@ -7,6 +7,7 @@ import ZwaveClient, {
 	MAX_CACHED_SNIPPETS,
 } from '../../api/lib/ZwaveClient.ts'
 import jsonStore from '../../api/lib/jsonStore.ts'
+import Gateway, { closeWatchers, GatewayType } from '../../api/lib/Gateway.ts'
 
 const nextTick = () => new Promise<void>((resolve) => process.nextTick(resolve))
 
@@ -1055,6 +1056,7 @@ describe('#ZwaveClient', () => {
 					supportsLongRange: false,
 					nodes: new Map(),
 				},
+				ready: true,
 				destroy: vi.fn(),
 			} as any
 			client['_createBroadcastNodes']()
@@ -1156,11 +1158,110 @@ describe('#ZwaveClient', () => {
 			expect(op.emit.mock.calls[0][0]).toBe('NODE_UPDATED')
 		})
 
+		it('emits nothing when the same values come in another order', () => {
+			definedValueIds = [
+				broadcastValueId('targetValue'),
+				broadcastValueId('other'),
+			]
+			client['_updateBroadcastNodeValues']()
+			vi.advanceTimersByTime(BROADCAST_REBUILD_DELAY)
+
+			const onValueChanged = vi.fn()
+			client.on('valueChanged', onValueChanged)
+			definedValueIds = [...definedValueIds].reverse()
+			client['_updateBroadcastNodeValues']()
+			vi.advanceTimersByTime(BROADCAST_REBUILD_DELAY)
+			expect(onValueChanged).not.toHaveBeenCalled()
+
+			definedValueIds = [
+				broadcastValueId('targetValue'),
+				{ ...broadcastValueId('other'), ccVersion: 3 },
+			]
+			client['_updateBroadcastNodeValues']()
+			vi.advanceTimersByTime(BROADCAST_REBUILD_DELAY)
+			expect(onValueChanged).toHaveBeenCalledTimes(2)
+		})
+
 		it('cancels a pending rebuild on close', async () => {
+			const rebuild = vi.spyOn(
+				client as any,
+				'_doUpdateBroadcastNodeValues',
+			)
 			client['_updateBroadcastNodeValues']()
 			await client.close()
 			vi.advanceTimersByTime(BROADCAST_REBUILD_DELAY)
+			expect(rebuild).not.toHaveBeenCalled()
+		})
+
+		it('skips a pending rebuild after the driver was shut down', async () => {
+			client['_driver']['shutdown'] = vi.fn(() => {
+				client['_driver']['ready'] = false
+				return Promise.resolve(true)
+			})
+			client['_updateBroadcastNodeValues']()
+			await client.shutdownZwaveAPI()
+			vi.advanceTimersByTime(BROADCAST_REBUILD_DELAY)
 			expect(getDefinedValueIDs).toHaveBeenCalledTimes(1)
+		})
+
+		describe('MQTT writes', () => {
+			let gateway: Gateway
+			let writeValue: ReturnType<typeof vi.spyOn>
+
+			beforeEach(() => {
+				gateway = new Gateway(
+					{ type: GatewayType.VALUEID, values: [] } as any,
+					client,
+					{
+						publish: vi.fn(),
+						subscribe: vi.fn(async () => {}),
+					} as any,
+				)
+				closeWatchers()
+				gateway['topicValues'] = {}
+				gateway['topicLevels'] = []
+				gateway['discovered'] = {}
+				client.on(
+					'valueChanged',
+					gateway['_onValueChanged'].bind(gateway),
+				)
+				writeValue = vi
+					.spyOn(client, 'writeValue')
+					.mockResolvedValue({ status: 255 } as any)
+			})
+
+			it('reach a broadcast value that waits for its rebuild', async () => {
+				definedValueIds = [
+					...definedValueIds,
+					broadcastValueId('other'),
+				]
+				client['_updateBroadcastNodeValues']()
+				vi.advanceTimersByTime(1000)
+
+				await gateway['_onWriteRequest'](
+					['255', '37', '0', 'other'],
+					true,
+				)
+
+				expect(writeValue).toHaveBeenCalledTimes(1)
+				expect(writeValue.mock.calls[0][0]).toMatchObject({
+					nodeId: 255,
+					property: 'other',
+				})
+				expect(writeValue.mock.calls[0][1]).toBe(true)
+			})
+
+			it('to unknown topics of other nodes leave the rebuild pending', async () => {
+				client['_updateBroadcastNodeValues']()
+				await gateway['_onWriteRequest'](
+					['2', '37', '0', 'targetValue'],
+					true,
+				)
+
+				expect(writeValue).not.toHaveBeenCalled()
+				expect(getDefinedValueIDs).toHaveBeenCalledTimes(1)
+				expect(client['broadcastRebuildTimeout']).toBeTruthy()
+			})
 		})
 	})
 
@@ -1225,6 +1326,68 @@ describe('#ZwaveClient', () => {
 			client.emitValueChanged(valueId, {} as any, true, true)
 			await nextTick()
 			expect(emit).not.toHaveBeenCalled()
+		})
+
+		it('sends a ready node to the nodes channel and its values to the other sockets', async () => {
+			const sent: any[] = []
+			to.mockImplementation((room: string) => ({
+				emit: (event: string, data: any) =>
+					sent.push({ room, event, data }),
+				except: (except: string) => ({
+					emit: (event: string, data: any) =>
+						sent.push({ room, except, event, data }),
+				}),
+			}))
+			joinRooms({ values: ['a', 'b'], nodes: ['a'] })
+
+			const node = { id: 2, values: {} } as any
+			const targetValue = {
+				id: '2-37-0-targetValue',
+				nodeId: 2,
+				writeable: true,
+			} as any
+			client['_nodes'] = new Map([[2, node]])
+			client['_devices'] = {}
+			client['_addValue'] = vi.fn(() => {
+				node.values['37-0-targetValue'] = targetValue
+				return { valueId: targetValue, updated: false }
+			}) as any
+			for (const stub of [
+				'_dumpNode',
+				'subscribeObservers',
+				'getGroups',
+				'_checkConfigurationTemplates',
+				'zwaveNodeToJSON',
+				'logNode',
+			]) {
+				client[stub] = vi.fn()
+			}
+			client['_supportedAccessControlEndpointIndices'] = () => []
+
+			client['_onNodeReady']({
+				id: 2,
+				isControllerNode: true,
+				getDefinedValueIDs: () => [{}],
+				supportsCC: () => false,
+				hasDeviceConfigChanged: () => false,
+				commandClasses: {
+					'Schedule Entry Lock': { isSupported: () => false },
+				},
+			} as any)
+			await nextTick()
+
+			expect(
+				sent.map(({ room, except, event }) => ({
+					room,
+					except,
+					event,
+				})),
+			).toEqual([
+				{ room: 'values', except: 'nodes', event: 'VALUE_UPDATED' },
+				{ room: 'nodes', except: undefined, event: 'NODE_UPDATED' },
+			])
+			expect(sent[0].data).toBe(targetValue)
+			expect(sent[1].data.values['37-0-targetValue']).toBe(targetValue)
 		})
 	})
 })

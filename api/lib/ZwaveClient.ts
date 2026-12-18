@@ -203,11 +203,15 @@ function sameValuesIgnoringTime(
 	a: Record<string, ZUIValueId>,
 	b: Record<string, ZUIValueId>,
 ) {
-	const withoutTime = (values: Record<string, ZUIValueId>) =>
-		JSON.stringify(values, (key, value) =>
-			key === 'lastUpdate' ? undefined : value,
+	const withoutTime = (value: ZUIValueId) =>
+		JSON.stringify(value, (key, v) =>
+			key === 'lastUpdate' ? undefined : v,
 		)
-	return withoutTime(a) === withoutTime(b)
+	const keys = Object.keys(a)
+	return (
+		keys.length === Object.keys(b).length &&
+		keys.every((k) => b[k] && withoutTime(a[k]) === withoutTime(b[k]))
+	)
 }
 
 /**
@@ -4681,13 +4685,23 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 			this.broadcastRebuildDeadline - Date.now(),
 		)
 		this.broadcastRebuildTimeout = setTimeout(
-			() => {
-				this.broadcastRebuildTimeout = null
-				this.broadcastRebuildDeadline = null
-				this._doUpdateBroadcastNodeValues()
-			},
+			() => this.flushBroadcastRebuild(),
 			Math.max(delay, 0),
 		)
+	}
+
+	/**
+	 * Run a pending broadcast value rebuild right away. Returns whether one
+	 * was pending.
+	 */
+	public flushBroadcastRebuild(): boolean {
+		if (!this.broadcastRebuildTimeout) return false
+
+		clearTimeout(this.broadcastRebuildTimeout)
+		this.broadcastRebuildTimeout = null
+		this.broadcastRebuildDeadline = null
+		this._doUpdateBroadcastNodeValues()
+		return true
 	}
 
 	/**
@@ -4723,7 +4737,8 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	}
 
 	private _doUpdateBroadcastNodeValues(): void {
-		if (!this.driverReady) return
+		// driverReady stays set while shutdown, hard reset or NVM restore tear down the controller
+		if (!this.driverReady || !this._driver.ready) return
 
 		const broadcastNodeIds = [NODE_ID_BROADCAST, NODE_ID_BROADCAST_LR]
 
