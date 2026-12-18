@@ -160,6 +160,7 @@ import * as utils from './utils.ts'
 import { serverVersion, ZwavejsServer } from '@zwave-js/server'
 import type { Server as SocketServer } from 'socket.io'
 import { TypedEventEmitter } from './EventEmitter.ts'
+import { hasSocketsInRoom } from './SocketManager.ts'
 import type { GatewayValue } from './Gateway.ts'
 
 import type { DeviceConfig } from '@zwave-js/config'
@@ -192,6 +193,22 @@ const GROUP_NAME_MAX_LENGTH = 64
 
 /** Number of recently run driver function snippets kept in memory. */
 export const MAX_CACHED_SNIPPETS = 50
+
+/** Quiet time after the last node change before the broadcast values are rebuilt. */
+export const BROADCAST_REBUILD_DELAY = 2000
+/** Longest time a broadcast value rebuild waits while node changes keep coming. */
+export const BROADCAST_REBUILD_MAX_WAIT = 10000
+
+function sameValuesIgnoringTime(
+	a: Record<string, ZUIValueId>,
+	b: Record<string, ZUIValueId>,
+) {
+	const withoutTime = (values: Record<string, ZUIValueId>) =>
+		JSON.stringify(values, (key, value) =>
+			key === 'lastUpdate' ? undefined : value,
+		)
+	return withoutTime(a) === withoutTime(b)
+}
 
 /**
  * Lower bound for auto-assigned multicast-group virtual-node IDs. Chosen above
@@ -932,6 +949,8 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	private commandsTimeout: NodeJS.Timeout
 	private healTimeout: NodeJS.Timeout
 	private updatesCheckTimeout: NodeJS.Timeout
+	private broadcastRebuildTimeout: NodeJS.Timeout
+	private broadcastRebuildDeadline: number
 	private firmwareUpdateCheckTimeout: NodeJS.Timeout
 	private pollIntervals: Record<string, NodeJS.Timeout>
 
@@ -1485,6 +1504,12 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 		if (this.firmwareUpdateCheckTimeout) {
 			clearTimeout(this.firmwareUpdateCheckTimeout)
 			this.firmwareUpdateCheckTimeout = null
+		}
+
+		if (this.broadcastRebuildTimeout) {
+			clearTimeout(this.broadcastRebuildTimeout)
+			this.broadcastRebuildTimeout = null
+			this.broadcastRebuildDeadline = null
 		}
 
 		if (this.statelessTimeouts) {
@@ -3198,9 +3223,11 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 		}
 
 		logTransport.stream.on('data', (data) => {
-			this.socket
-				.to('debug')
-				.emit(socketEvents.debug, data.message.toString())
+			if (hasSocketsInRoom(this.socket, 'debug')) {
+				this.socket
+					.to('debug')
+					.emit(socketEvents.debug, data.message.toString())
+			}
 		})
 
 		try {
@@ -3333,14 +3360,36 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	}
 
 	/**
+	 * Send an event with `data` to the sockets of its channel that are not in
+	 * the `except` channel
+	 */
+	private sendToSocketExcept(
+		evtName: socketEvents,
+		except: string,
+		data: any,
+	) {
+		const channel = eventToChannel[evtName]
+		if (!this.socket || !hasSocketsInRoom(this.socket, channel, except)) {
+			return
+		}
+		// break the sync loop to let the event loop continue #2676
+		process.nextTick(() => {
+			this.socket.to(channel).except(except).emit(evtName, data)
+		})
+	}
+
+	/**
 	 * Send an event to socket with `data`
 	 *
 	 */
 	private sendToSocket(evtName: string, data: any, ...args: any[]) {
+		const channel = eventToChannel[evtName]
+		if (channel && this.socket && !hasSocketsInRoom(this.socket, channel)) {
+			return
+		}
 		if (this.socket) {
 			// break the sync loop to let the event loop continue #2676
 			process.nextTick(() => {
-				const channel = eventToChannel[evtName]
 				if (channel) {
 					this.socket.to(channel).emit(evtName, data, ...args)
 				} else {
@@ -3362,10 +3411,16 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 		}
 	}
 
+	/**
+	 * Notify sockets and listeners about a value change. Set `fullNodeFollows`
+	 * when the caller sends the full node right after. The full node carries
+	 * the value to the sockets in the `nodes` channel.
+	 */
 	public emitValueChanged(
 		valueId: ZUIValueId,
 		node: ZUINode,
 		changed: boolean,
+		fullNodeFollows = false,
 	) {
 		valueId.lastUpdate =
 			this.getNode(valueId.nodeId)?.getValueTimestamp(valueId) ??
@@ -3375,7 +3430,9 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 		// Chatty meshes can produce ~50% no-op value updates (see #4639) and
 		// each one triggers an unnecessary re-render of the nodes table.
 		// MQTT/HASS still get every event via the local 'valueChanged' below.
-		if (changed) {
+		if (changed && fullNodeFollows) {
+			this.sendToSocketExcept(socketEvents.valueUpdated, 'nodes', valueId)
+		} else if (changed) {
 			this.sendToSocket(socketEvents.valueUpdated, valueId)
 		}
 
@@ -4601,23 +4658,35 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	 * are write-only (`value: undefined`) since broadcast commands cannot be
 	 * read back.
 	 *
-	 * Uses leading-edge throttling: the first call after a quiet period runs
-	 * synchronously (so users see broadcast controls immediately on startup),
-	 * while bursts of node-ready / node-added / node-removed events during a
-	 * controller interview are coalesced into a single trailing rebuild.
+	 * The rebuild walks the values of every node in the network. It runs once
+	 * `BROADCAST_REBUILD_DELAY` ms after the last call, so a burst of node-ready
+	 * events during startup costs a single rebuild. That also holds when some
+	 * nodes never become ready. Steady calls delay it by
+	 * `BROADCAST_REBUILD_MAX_WAIT` ms at most. `_createBroadcastNodes` runs the
+	 * first one on driver ready.
 	 */
 	private _updateBroadcastNodeValues(): void {
 		if (!this.driverReady) return
 
 		// Keep the cached instances in sync with the driver *synchronously*, so
 		// the write-back path (`getVirtualNode` → `setValue`) never targets a
-		// removed node even before the throttled value rebuild below runs.
+		// removed node even before the delayed value rebuild below runs.
 		this._refreshBroadcastInstances()
 
-		this.throttle(
-			'broadcast_values_rebuild',
-			() => this._doUpdateBroadcastNodeValues(),
-			1000,
+		clearTimeout(this.broadcastRebuildTimeout)
+		this.broadcastRebuildDeadline ??=
+			Date.now() + BROADCAST_REBUILD_MAX_WAIT
+		const delay = Math.min(
+			BROADCAST_REBUILD_DELAY,
+			this.broadcastRebuildDeadline - Date.now(),
+		)
+		this.broadcastRebuildTimeout = setTimeout(
+			() => {
+				this.broadcastRebuildTimeout = null
+				this.broadcastRebuildDeadline = null
+				this._doUpdateBroadcastNodeValues()
+			},
+			Math.max(delay, 0),
 		)
 	}
 
@@ -4670,6 +4739,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 
 				const definedValueIds = broadcastInstance.getDefinedValueIDs()
 
+				const previousValues = virtualNode.values
 				virtualNode.values = {}
 
 				for (const zwaveValue of definedValueIds) {
@@ -4682,6 +4752,14 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 
 					const vID = this._getValueID(valueId)
 					virtualNode.values[vID] = valueId
+				}
+
+				// Keep the old values and emit nothing when only `lastUpdate` changed
+				if (
+					sameValuesIgnoringTime(previousValues, virtualNode.values)
+				) {
+					virtualNode.values = previousValues
+					continue
 				}
 
 				// Emit valueChanged for each value so the MQTT gateway
@@ -4731,7 +4809,8 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 
 			this._refreshBroadcastLRNode()
 
-			this._updateBroadcastNodeValues()
+			// Show the broadcast controls right away, from the cached values
+			this._doUpdateBroadcastNodeValues()
 		} catch (error) {
 			logger.error(`Error creating broadcast nodes: ${error.message}`)
 		}
@@ -8036,7 +8115,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 			// value change event in order to subscribe mqtt topics
 			if (updated || valueId.writeable) {
 				delayedUpdates.push(
-					this.emitValueChanged.bind(this, valueId, node, true),
+					this.emitValueChanged.bind(this, valueId, node, true, true),
 				)
 			}
 

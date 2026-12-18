@@ -1,8 +1,14 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { Protocols } from '@zwave-js/core'
 import { ProvisioningEntryStatus } from 'zwave-js'
-import ZwaveClient, { MAX_CACHED_SNIPPETS } from '../../api/lib/ZwaveClient.ts'
+import ZwaveClient, {
+	BROADCAST_REBUILD_DELAY,
+	BROADCAST_REBUILD_MAX_WAIT,
+	MAX_CACHED_SNIPPETS,
+} from '../../api/lib/ZwaveClient.ts'
 import jsonStore from '../../api/lib/jsonStore.ts'
+
+const nextTick = () => new Promise<void>((resolve) => process.nextTick(resolve))
 
 // Tests that only touch `throttledFunctions` skip the real constructor with
 // `createClient()`; tests that need instance-field callbacks run it through
@@ -1004,6 +1010,221 @@ describe('#ZwaveClient', () => {
 				{ name: 'CACHED_1', content: 'return 2' },
 				{ name: 'CACHED_0', content: 'return 1' },
 			])
+		})
+	})
+
+	describe('#broadcast node values', () => {
+		let client: ZwaveClient
+		let definedValueIds: any[]
+		let getDefinedValueIDs: ReturnType<typeof vi.fn>
+
+		function broadcastValueId(property: string) {
+			return {
+				commandClass: 37,
+				commandClassName: 'Binary Switch',
+				endpoint: 0,
+				property,
+				propertyName: property,
+				ccVersion: 2,
+				metadata: {
+					type: 'boolean',
+					readable: false,
+					writeable: true,
+					label: property,
+				},
+			}
+		}
+
+		function broadcastValueKeys() {
+			return Object.keys(client['_nodes'].get(255).values)
+		}
+
+		beforeEach(() => {
+			vi.useFakeTimers({ now: 0 })
+			definedValueIds = [broadcastValueId('targetValue')]
+			getDefinedValueIDs = vi.fn(() => definedValueIds)
+			client = createClient()
+			client['_nodes'] = new Map()
+			client['_virtualNodes'] = new Map()
+			client['_driverReady'] = true
+			client['closed'] = false
+			client['_driver'] = {
+				controller: {
+					// a new instance per call, like the driver
+					getBroadcastNode: vi.fn(() => ({ getDefinedValueIDs })),
+					supportsLongRange: false,
+					nodes: new Map(),
+				},
+				destroy: vi.fn(),
+			} as any
+			client['_createBroadcastNodes']()
+		})
+
+		afterEach(() => {
+			clearTimeout(client['broadcastRebuildTimeout'])
+			vi.useRealTimers()
+		})
+
+		it('rebuilds right away when the driver is ready', () => {
+			expect(getDefinedValueIDs).toHaveBeenCalledTimes(1)
+			expect(broadcastValueKeys()).toEqual(['37-0-targetValue'])
+		})
+
+		it('rebuilds once after a burst of node changes, also without all nodes ready', () => {
+			for (let i = 0; i < 4; i++) {
+				client['_updateBroadcastNodeValues']()
+				vi.advanceTimersByTime(BROADCAST_REBUILD_DELAY - 100)
+			}
+			expect(getDefinedValueIDs).toHaveBeenCalledTimes(1)
+
+			vi.advanceTimersByTime(100)
+			expect(getDefinedValueIDs).toHaveBeenCalledTimes(2)
+
+			vi.advanceTimersByTime(10 * BROADCAST_REBUILD_DELAY)
+			expect(getDefinedValueIDs).toHaveBeenCalledTimes(2)
+		})
+
+		it('rebuilds at least every BROADCAST_REBUILD_MAX_WAIT ms while node changes keep coming', () => {
+			const rebuildsAt: number[] = []
+			getDefinedValueIDs.mockImplementation(() => {
+				rebuildsAt.push(Date.now())
+				return definedValueIds
+			})
+
+			for (let t = 0; t < 2.5 * BROADCAST_REBUILD_MAX_WAIT; t += 1000) {
+				client['_updateBroadcastNodeValues']()
+				vi.advanceTimersByTime(1000)
+			}
+			vi.advanceTimersByTime(BROADCAST_REBUILD_DELAY)
+
+			expect(rebuildsAt).toEqual([
+				BROADCAST_REBUILD_MAX_WAIT,
+				2 * BROADCAST_REBUILD_MAX_WAIT,
+				2.5 * BROADCAST_REBUILD_MAX_WAIT -
+					1000 +
+					BROADCAST_REBUILD_DELAY,
+			])
+		})
+
+		it('adds the values of a node that became ready later', () => {
+			definedValueIds = [...definedValueIds, broadcastValueId('other')]
+			client['_updateBroadcastNodeValues']()
+			vi.advanceTimersByTime(BROADCAST_REBUILD_DELAY)
+
+			expect(broadcastValueKeys()).toEqual([
+				'37-0-targetValue',
+				'37-0-other',
+			])
+		})
+
+		it('refreshes the instance right away and drops the values of a removed node', () => {
+			const instance = client['_virtualNodes'].get(255)
+			definedValueIds = []
+			client['_updateBroadcastNodeValues']()
+
+			// writes must not target the removed node while the rebuild waits
+			expect(client['_virtualNodes'].get(255)).not.toBe(instance)
+			expect(broadcastValueKeys()).toEqual(['37-0-targetValue'])
+
+			vi.advanceTimersByTime(BROADCAST_REBUILD_DELAY)
+			expect(broadcastValueKeys()).toEqual([])
+		})
+
+		it('emits nothing when the values did not change', async () => {
+			const op = { emit: vi.fn() }
+			client['socket'] = {
+				sockets: {
+					adapter: { rooms: new Map([['nodes', new Set(['a'])]]) },
+				},
+				to: vi.fn(() => op),
+			} as any
+			const onValueChanged = vi.fn()
+			client.on('valueChanged', onValueChanged)
+
+			client['_updateBroadcastNodeValues']()
+			vi.advanceTimersByTime(BROADCAST_REBUILD_DELAY)
+			await nextTick()
+			expect(onValueChanged).not.toHaveBeenCalled()
+			expect(op.emit).not.toHaveBeenCalled()
+
+			definedValueIds = [...definedValueIds, broadcastValueId('other')]
+			client['_updateBroadcastNodeValues']()
+			vi.advanceTimersByTime(BROADCAST_REBUILD_DELAY)
+			await nextTick()
+			expect(onValueChanged).toHaveBeenCalledTimes(2)
+			expect(op.emit).toHaveBeenCalledTimes(1)
+			expect(op.emit.mock.calls[0][0]).toBe('NODE_UPDATED')
+		})
+
+		it('cancels a pending rebuild on close', async () => {
+			client['_updateBroadcastNodeValues']()
+			await client.close()
+			vi.advanceTimersByTime(BROADCAST_REBUILD_DELAY)
+			expect(getDefinedValueIDs).toHaveBeenCalledTimes(1)
+		})
+	})
+
+	describe('#socket emits', () => {
+		let client: ZwaveClient
+		let to: ReturnType<typeof vi.fn>
+		let except: ReturnType<typeof vi.fn>
+		let emit: ReturnType<typeof vi.fn>
+
+		function joinRooms(rooms: Record<string, string[]>) {
+			client['socket'] = {
+				sockets: {
+					adapter: {
+						rooms: new Map(
+							Object.entries(rooms).map(([r, ids]) => [
+								r,
+								new Set(ids),
+							]),
+						),
+					},
+				},
+				to,
+			} as any
+		}
+
+		const valueId = { id: '2-37-0-currentValue', nodeId: 2 } as any
+
+		beforeEach(() => {
+			emit = vi.fn()
+			except = vi.fn(() => ({ emit }))
+			to = vi.fn(() => ({ emit, except }))
+			client = createClient()
+			client['_driver'] = { controller: { nodes: new Map() } } as any
+			client['_nodeToGroups'] = new Map()
+		})
+
+		it('serializes nothing when no socket is in the channel', async () => {
+			joinRooms({ debug: ['a'] })
+			client.emitValueChanged(valueId, {} as any, true)
+			await nextTick()
+			expect(to).not.toHaveBeenCalled()
+		})
+
+		it('sends a value to its channel', async () => {
+			joinRooms({ values: ['a'] })
+			client.emitValueChanged(valueId, {} as any, true)
+			await nextTick()
+			expect(to).toHaveBeenCalledWith('values')
+			expect(emit).toHaveBeenCalledWith('VALUE_UPDATED', valueId)
+		})
+
+		it('leaves the value to the full node for sockets in the nodes channel', async () => {
+			joinRooms({ values: ['a', 'b'], nodes: ['a'] })
+			client.emitValueChanged(valueId, {} as any, true, true)
+			await nextTick()
+			expect(to).toHaveBeenCalledWith('values')
+			expect(except).toHaveBeenCalledWith('nodes')
+			expect(emit).toHaveBeenCalledWith('VALUE_UPDATED', valueId)
+
+			emit.mockClear()
+			joinRooms({ values: ['a'], nodes: ['a'] })
+			client.emitValueChanged(valueId, {} as any, true, true)
+			await nextTick()
+			expect(emit).not.toHaveBeenCalled()
 		})
 	})
 })
