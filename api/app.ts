@@ -14,7 +14,7 @@ import * as loggers from './lib/logger.ts'
 import { logContainer } from './lib/logger.ts'
 import { loadCertKey } from './lib/tlsCert.ts'
 import MqttClient from './lib/MqttClient.ts'
-import SocketManager, { hasSocketsInRoom } from './lib/SocketManager.ts'
+import SocketManager from './lib/SocketManager.ts'
 import type { CallAPIResult, ZwaveConfig } from './lib/ZwaveClient.ts'
 import ZWaveClient from './lib/ZwaveClient.ts'
 import multer, { diskStorage } from 'multer'
@@ -510,11 +510,7 @@ async function destroyPlugins() {
 function setupInterceptor() {
 	// intercept logs and redirect them to socket
 	loggers.logStream.on('data', (chunk) => {
-		if (hasSocketsInRoom(socketManager.io, 'debug')) {
-			socketManager.io
-				.to('debug')
-				.emit(socketEvents.debug, chunk.toString())
-		}
+		socketManager.io.to('debug').emit(socketEvents.debug, chunk.toString())
 	})
 }
 
