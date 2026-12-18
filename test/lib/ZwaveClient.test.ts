@@ -1051,7 +1051,7 @@ describe('#ZwaveClient', () => {
 			client['closed'] = false
 			client['_driver'] = {
 				controller: {
-					// A new instance per call, like the driver
+					// getBroadcastNode returns a new instance per call, like the driver does
 					getBroadcastNode: vi.fn(() => ({ getDefinedValueIDs })),
 					supportsLongRange: false,
 					nodes: new Map(),
@@ -1073,7 +1073,7 @@ describe('#ZwaveClient', () => {
 		})
 
 		it('rebuilds once BROADCAST_REBUILD_DELAY ms after the last of a burst of node changes', () => {
-			// Report four node changes, each 100 ms short of the delay
+			// Report four node changes 100 ms less than the delay apart
 			for (let i = 0; i < 4; i++) {
 				client['_updateBroadcastNodeValues']()
 				vi.advanceTimersByTime(BROADCAST_REBUILD_DELAY - 100)
