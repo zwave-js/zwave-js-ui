@@ -1099,7 +1099,7 @@ describe('#ZwaveClient', () => {
 					{ event: 'NODE_UPDATED', to: ['a'] },
 				])
 
-				// The node update carries the same value object
+				// Both updates carry the same value object
 				expect(sent[0].data).toBe(targetValue)
 				expect(sent[1].data.values['37-0-targetValue']).toBe(
 					targetValue,
