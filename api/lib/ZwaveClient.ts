@@ -3372,13 +3372,14 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 		except: string,
 		data: any,
 	) {
+		if (!this.socket) return
+
 		const channel = eventToChannel[evtName]
-		if (!this.socket || !hasSocketsInRoom(this.socket, channel, except)) {
-			return
-		}
 		// break the sync loop to let the event loop continue #2676
 		process.nextTick(() => {
-			this.socket.to(channel).except(except).emit(evtName, data)
+			if (hasSocketsInRoom(this.socket, channel, except)) {
+				this.socket.to(channel).except(except).emit(evtName, data)
+			}
 		})
 	}
 
@@ -3387,15 +3388,14 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	 *
 	 */
 	private sendToSocket(evtName: string, data: any, ...args: any[]) {
-		const channel = eventToChannel[evtName]
-		if (channel && this.socket && !hasSocketsInRoom(this.socket, channel)) {
-			return
-		}
 		if (this.socket) {
 			// break the sync loop to let the event loop continue #2676
 			process.nextTick(() => {
+				const channel = eventToChannel[evtName]
 				if (channel) {
-					this.socket.to(channel).emit(evtName, data, ...args)
+					if (hasSocketsInRoom(this.socket, channel)) {
+						this.socket.to(channel).emit(evtName, data, ...args)
+					}
 				} else {
 					logger.warn(
 						`No channel mapping for event ${evtName}, broadcasting to all clients`,
@@ -4823,6 +4823,9 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 			this.sendToSocket(socketEvents.nodeUpdated, broadcastVirtualNode)
 
 			this._refreshBroadcastLRNode()
+
+			// Replace an LR instance that still holds the nodes of a previous controller
+			this._refreshBroadcastInstances()
 
 			// Show the broadcast controls right away, from the cached values
 			this._doUpdateBroadcastNodeValues()
