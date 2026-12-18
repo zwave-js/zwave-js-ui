@@ -932,6 +932,170 @@ describe('#ZwaveClient', () => {
 		)
 	})
 
+	describe('#socket emits', () => {
+		const nextTick = () =>
+			new Promise<void>((resolve) => process.nextTick(resolve))
+
+		let client: ZwaveClient
+		let to: ReturnType<typeof vi.fn>
+		let except: ReturnType<typeof vi.fn>
+		let emit: ReturnType<typeof vi.fn>
+
+		function joinRooms(rooms: Record<string, string[]>) {
+			client['socket'] = {
+				sockets: {
+					adapter: {
+						rooms: new Map(
+							Object.entries(rooms).map(([r, ids]) => [
+								r,
+								new Set(ids),
+							]),
+						),
+					},
+				},
+				to,
+			} as any
+		}
+
+		const valueId = { id: '2-37-0-currentValue', nodeId: 2 } as any
+
+		beforeEach(() => {
+			emit = vi.fn()
+			except = vi.fn(() => ({ emit }))
+			to = vi.fn(() => ({ emit, except }))
+			client = createClient()
+			client['_driver'] = { controller: { nodes: new Map() } } as any
+			client['_nodeToGroups'] = new Map()
+		})
+
+		it('serializes nothing when no socket is in the channel', async () => {
+			joinRooms({ debug: ['a'] })
+			client.emitValueChanged(valueId, {} as any, true)
+			await nextTick()
+			expect(to).not.toHaveBeenCalled()
+		})
+
+		it('sends a value to its channel', async () => {
+			joinRooms({ values: ['a'] })
+			client.emitValueChanged(valueId, {} as any, true)
+			await nextTick()
+			expect(to).toHaveBeenCalledWith('values')
+			expect(emit).toHaveBeenCalledWith('VALUE_UPDATED', valueId)
+		})
+
+		it('leaves the value to the full node for sockets in the nodes channel', async () => {
+			joinRooms({ values: ['a', 'b'], nodes: ['a'] })
+			client.emitValueChanged(valueId, {} as any, true, true)
+			await nextTick()
+			expect(to).toHaveBeenCalledWith('values')
+			expect(except).toHaveBeenCalledWith('nodes')
+			expect(emit).toHaveBeenCalledWith('VALUE_UPDATED', valueId)
+
+			emit.mockClear()
+			joinRooms({ values: ['a'], nodes: ['a'] })
+			client.emitValueChanged(valueId, {} as any, true, true)
+			await nextTick()
+			expect(emit).not.toHaveBeenCalled()
+		})
+
+		describe('when a node becomes ready', () => {
+			let sent: { event: string; data: any; to: string[] }[]
+			let node: any
+			let targetValue: any
+
+			// Read the rooms when the emit runs, like socket.io does
+			function recipients(room: string, except?: string) {
+				const rooms = client['socket'].sockets.adapter.rooms
+				const excluded = rooms.get(except) ?? new Set()
+				return [...(rooms.get(room) ?? [])].filter(
+					(id) => !excluded.has(id),
+				)
+			}
+
+			function onNodeReady() {
+				client['_onNodeReady']({
+					id: 2,
+					isControllerNode: true,
+					getDefinedValueIDs: () => [{}],
+					supportsCC: () => false,
+					hasDeviceConfigChanged: () => false,
+					commandClasses: {
+						'Schedule Entry Lock': { isSupported: () => false },
+					},
+				} as any)
+			}
+
+			beforeEach(() => {
+				sent = []
+				to.mockImplementation((room: string) => ({
+					emit: (event: string, data: any) =>
+						sent.push({ event, data, to: recipients(room) }),
+					except: (except: string) => ({
+						emit: (event: string, data: any) =>
+							sent.push({
+								event,
+								data,
+								to: recipients(room, except),
+							}),
+					}),
+				}))
+
+				node = { id: 2, values: {} }
+				targetValue = {
+					id: '2-37-0-targetValue',
+					nodeId: 2,
+					writeable: true,
+				}
+				client['_nodes'] = new Map([[2, node]])
+				client['_devices'] = {}
+				client['_addValue'] = vi.fn(() => {
+					node.values['37-0-targetValue'] = targetValue
+					return { valueId: targetValue, updated: false }
+				}) as any
+				for (const stub of [
+					'_dumpNode',
+					'subscribeObservers',
+					'getGroups',
+					'_checkConfigurationTemplates',
+					'zwaveNodeToJSON',
+					'logNode',
+				]) {
+					client[stub] = vi.fn()
+				}
+				client['_supportedAccessControlEndpointIndices'] = () => []
+			})
+
+			it('sends the node to the nodes channel and its values to the other sockets', async () => {
+				joinRooms({ values: ['a', 'b'], nodes: ['a'] })
+				onNodeReady()
+				await nextTick()
+
+				expect(sent.map(({ event, to }) => ({ event, to }))).toEqual([
+					{ event: 'VALUE_UPDATED', to: ['b'] },
+					{ event: 'NODE_UPDATED', to: ['a'] },
+				])
+				expect(sent[0].data).toBe(targetValue)
+				expect(sent[1].data.values['37-0-targetValue']).toBe(
+					targetValue,
+				)
+			})
+
+			it('sends the node to a socket that joins the nodes channel before the emits run', async () => {
+				joinRooms({ values: ['a'] })
+				onNodeReady()
+				client['socket'].sockets.adapter.rooms.set(
+					'nodes',
+					new Set(['a']),
+				)
+				await nextTick()
+
+				expect(sent.map(({ event, to }) => ({ event, to }))).toEqual([
+					{ event: 'NODE_UPDATED', to: ['a'] },
+				])
+			})
+		})
+	})
+
 	describe('#driverFunction() cache', () => {
 		let client: ZwaveClient
 

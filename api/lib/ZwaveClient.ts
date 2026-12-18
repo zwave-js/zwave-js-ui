@@ -160,6 +160,7 @@ import * as utils from './utils.ts'
 import { serverVersion, ZwavejsServer } from '@zwave-js/server'
 import type { Server as SocketServer } from 'socket.io'
 import { TypedEventEmitter } from './EventEmitter.ts'
+import { hasSocketsInRoom } from './SocketManager.ts'
 import type { GatewayValue } from './Gateway.ts'
 
 import type { DeviceConfig } from '@zwave-js/config'
@@ -3198,9 +3199,11 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 		}
 
 		logTransport.stream.on('data', (data) => {
-			this.socket
-				.to('debug')
-				.emit(socketEvents.debug, data.message.toString())
+			if (hasSocketsInRoom(this.socket, 'debug')) {
+				this.socket
+					.to('debug')
+					.emit(socketEvents.debug, data.message.toString())
+			}
 		})
 
 		try {
@@ -3333,6 +3336,26 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	}
 
 	/**
+	 * Send an event with `data` to the sockets of its channel that are not in
+	 * the `except` channel
+	 */
+	private sendToSocketExcept(
+		evtName: socketEvents,
+		except: string,
+		data: any,
+	) {
+		if (!this.socket) return
+
+		const channel = eventToChannel[evtName]
+		// break the sync loop to let the event loop continue #2676
+		process.nextTick(() => {
+			if (hasSocketsInRoom(this.socket, channel, except)) {
+				this.socket.to(channel).except(except).emit(evtName, data)
+			}
+		})
+	}
+
+	/**
 	 * Send an event to socket with `data`
 	 *
 	 */
@@ -3342,7 +3365,9 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 			process.nextTick(() => {
 				const channel = eventToChannel[evtName]
 				if (channel) {
-					this.socket.to(channel).emit(evtName, data, ...args)
+					if (hasSocketsInRoom(this.socket, channel)) {
+						this.socket.to(channel).emit(evtName, data, ...args)
+					}
 				} else {
 					logger.warn(
 						`No channel mapping for event ${evtName}, broadcasting to all clients`,
@@ -3362,10 +3387,16 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 		}
 	}
 
+	/**
+	 * Notify sockets and listeners about a value change. Set `fullNodeFollows`
+	 * when the caller sends the full node right after. The full node carries
+	 * the value to the sockets in the `nodes` channel.
+	 */
 	public emitValueChanged(
 		valueId: ZUIValueId,
 		node: ZUINode,
 		changed: boolean,
+		fullNodeFollows = false,
 	) {
 		valueId.lastUpdate =
 			this.getNode(valueId.nodeId)?.getValueTimestamp(valueId) ??
@@ -3375,7 +3406,9 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 		// Chatty meshes can produce ~50% no-op value updates (see #4639) and
 		// each one triggers an unnecessary re-render of the nodes table.
 		// MQTT/HASS still get every event via the local 'valueChanged' below.
-		if (changed) {
+		if (changed && fullNodeFollows) {
+			this.sendToSocketExcept(socketEvents.valueUpdated, 'nodes', valueId)
+		} else if (changed) {
 			this.sendToSocket(socketEvents.valueUpdated, valueId)
 		}
 
@@ -8036,7 +8069,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 			// value change event in order to subscribe mqtt topics
 			if (updated || valueId.writeable) {
 				delayedUpdates.push(
-					this.emitValueChanged.bind(this, valueId, node, true),
+					this.emitValueChanged.bind(this, valueId, node, true, true),
 				)
 			}
 
