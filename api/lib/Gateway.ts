@@ -4,7 +4,11 @@ import * as utils from './utils.ts'
 import type { SetValueAPIOptions } from 'zwave-js'
 import { AlarmSensorType } from 'zwave-js'
 import type { ValueID } from '@zwave-js/core'
-import { CommandClasses } from '@zwave-js/core'
+import {
+	CommandClasses,
+	NODE_ID_BROADCAST,
+	NODE_ID_BROADCAST_LR,
+} from '@zwave-js/core'
 import * as Constants from './Constants.ts'
 import type { LogLevel } from './logger.ts'
 import { module } from './logger.ts'
@@ -2425,7 +2429,16 @@ export default class Gateway {
 		payload: any,
 	): Promise<void> {
 		const valueTopic = parts.join('/')
-		const valueId = this.topicValues[valueTopic]
+		let valueId = this.topicValues[valueTopic]
+
+		// A new broadcast value gets its topic from the pending rebuild
+		if (
+			!valueId &&
+			this._isBroadcastTopic(valueTopic) &&
+			this._zwave.flushBroadcastRebuild()
+		) {
+			valueId = this.topicValues[valueTopic]
+		}
 
 		if (valueId) {
 			const value = this.parsePayload(payload, valueId, valueId.conf)
@@ -2438,6 +2451,13 @@ export default class Gateway {
 		} else {
 			logger.debug(`No writeable valueId found for ${valueTopic}`)
 		}
+	}
+
+	private _isBroadcastTopic(valueTopic: string): boolean {
+		return [NODE_ID_BROADCAST, NODE_ID_BROADCAST_LR].some((id) => {
+			const node = this._zwave.nodes.get(id)
+			return node && valueTopic.startsWith(this.nodeTopic(node) + '/')
+		})
 	}
 
 	private async _onMulticastRequest(

@@ -1,8 +1,15 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { Protocols } from '@zwave-js/core'
 import { ProvisioningEntryStatus } from 'zwave-js'
-import ZwaveClient, { MAX_CACHED_SNIPPETS } from '../../api/lib/ZwaveClient.ts'
+import ZwaveClient, {
+	BROADCAST_REBUILD_DELAY,
+	BROADCAST_REBUILD_MAX_WAIT,
+	MAX_CACHED_SNIPPETS,
+} from '../../api/lib/ZwaveClient.ts'
 import jsonStore from '../../api/lib/jsonStore.ts'
+import Gateway, { closeWatchers, GatewayType } from '../../api/lib/Gateway.ts'
+
+const nextTick = () => new Promise<void>((resolve) => process.nextTick(resolve))
 
 // Tests that only touch `throttledFunctions` skip the real constructor with
 // `createClient()`; tests that need instance-field callbacks run it through
@@ -1004,6 +1011,332 @@ describe('#ZwaveClient', () => {
 				{ name: 'CACHED_1', content: 'return 2' },
 				{ name: 'CACHED_0', content: 'return 1' },
 			])
+		})
+	})
+
+	describe('#broadcast node values', () => {
+		let client: ZwaveClient
+		let definedValueIds: any[]
+		let getDefinedValueIDs: ReturnType<typeof vi.fn>
+
+		function broadcastValueId(property: string) {
+			return {
+				commandClass: 37,
+				commandClassName: 'Binary Switch',
+				endpoint: 0,
+				property,
+				propertyName: property,
+				ccVersion: 2,
+				metadata: {
+					type: 'boolean',
+					readable: false,
+					writeable: true,
+					label: property,
+				},
+			}
+		}
+
+		function broadcastValueKeys() {
+			return Object.keys(client['_nodes'].get(255).values)
+		}
+
+		beforeEach(() => {
+			vi.useFakeTimers({ now: 0 })
+			definedValueIds = [broadcastValueId('targetValue')]
+			getDefinedValueIDs = vi.fn(() => definedValueIds)
+			client = createClient()
+			client['_nodes'] = new Map()
+			client['_virtualNodes'] = new Map()
+			client['_driverReady'] = true
+			client['closed'] = false
+			client['_driver'] = {
+				controller: {
+					// getBroadcastNode returns a new instance per call, like the driver does
+					getBroadcastNode: vi.fn(() => ({ getDefinedValueIDs })),
+					supportsLongRange: false,
+					nodes: new Map(),
+				},
+				ready: true,
+				destroy: vi.fn(),
+			} as any
+			client['_createBroadcastNodes']()
+		})
+
+		afterEach(() => {
+			clearTimeout(client['broadcastRebuildTimeout'])
+			vi.useRealTimers()
+		})
+
+		it('builds the broadcast values right away when the broadcast nodes are created', () => {
+			expect(getDefinedValueIDs).toHaveBeenCalledTimes(1)
+			expect(broadcastValueKeys()).toEqual(['37-0-targetValue'])
+		})
+
+		it('rebuilds once BROADCAST_REBUILD_DELAY ms after the last of a burst of node changes', () => {
+			// Report four node changes 100 ms less than the delay apart
+			for (let i = 0; i < 4; i++) {
+				client['_updateBroadcastNodeValues']()
+				vi.advanceTimersByTime(BROADCAST_REBUILD_DELAY - 100)
+			}
+
+			// No rebuild runs while the changes keep coming
+			expect(getDefinedValueIDs).toHaveBeenCalledTimes(1)
+
+			// One rebuild runs once the delay has passed after the last change
+			vi.advanceTimersByTime(100)
+			expect(getDefinedValueIDs).toHaveBeenCalledTimes(2)
+
+			// No further rebuild follows
+			vi.advanceTimersByTime(10 * BROADCAST_REBUILD_DELAY)
+			expect(getDefinedValueIDs).toHaveBeenCalledTimes(2)
+		})
+
+		it('rebuilds at least every BROADCAST_REBUILD_MAX_WAIT ms while node changes keep coming', () => {
+			// Record the time of each rebuild
+			const rebuildsAt: number[] = []
+			getDefinedValueIDs.mockImplementation(() => {
+				rebuildsAt.push(Date.now())
+				return definedValueIds
+			})
+
+			// Report a node change every second for 2.5 times the max wait
+			for (let t = 0; t < 2.5 * BROADCAST_REBUILD_MAX_WAIT; t += 1000) {
+				client['_updateBroadcastNodeValues']()
+				vi.advanceTimersByTime(1000)
+			}
+			vi.advanceTimersByTime(BROADCAST_REBUILD_DELAY)
+
+			// A rebuild runs at each max wait and once more after the last change
+			expect(rebuildsAt).toEqual([
+				BROADCAST_REBUILD_MAX_WAIT,
+				2 * BROADCAST_REBUILD_MAX_WAIT,
+				2.5 * BROADCAST_REBUILD_MAX_WAIT -
+					1000 +
+					BROADCAST_REBUILD_DELAY,
+			])
+		})
+
+		it('adds the broadcast values of a node that becomes ready later', () => {
+			// Let a node that becomes ready add a value and wait for the rebuild
+			definedValueIds = [...definedValueIds, broadcastValueId('other')]
+			client['_updateBroadcastNodeValues']()
+			vi.advanceTimersByTime(BROADCAST_REBUILD_DELAY)
+
+			// The broadcast node has the old and the new value
+			expect(broadcastValueKeys()).toEqual([
+				'37-0-targetValue',
+				'37-0-other',
+			])
+		})
+
+		it('replaces the broadcast instance right away and drops the values of a removed node after the delay', () => {
+			// Remove the node that defined the only broadcast value
+			const instance = client['_virtualNodes'].get(255)
+			definedValueIds = []
+			client['_updateBroadcastNodeValues']()
+
+			// The instance is new right away so writes skip the removed node
+			expect(client['_virtualNodes'].get(255)).not.toBe(instance)
+			expect(broadcastValueKeys()).toEqual(['37-0-targetValue'])
+
+			// The rebuild drops the value of the removed node
+			vi.advanceTimersByTime(BROADCAST_REBUILD_DELAY)
+			expect(broadcastValueKeys()).toEqual([])
+		})
+
+		it('emits value and node updates only when a rebuild changes the values', async () => {
+			// Listen to socket emits and valueChanged events
+			const op = { emit: vi.fn() }
+			client['socket'] = {
+				sockets: {
+					adapter: { rooms: new Map([['nodes', new Set(['a'])]]) },
+				},
+				to: vi.fn(() => op),
+			} as any
+			const onValueChanged = vi.fn()
+			client.on('valueChanged', onValueChanged)
+
+			// Rebuild with the same values
+			client['_updateBroadcastNodeValues']()
+			vi.advanceTimersByTime(BROADCAST_REBUILD_DELAY)
+			await nextTick()
+
+			// Nothing is emitted
+			expect(onValueChanged).not.toHaveBeenCalled()
+			expect(op.emit).not.toHaveBeenCalled()
+
+			// Rebuild with an added value
+			definedValueIds = [...definedValueIds, broadcastValueId('other')]
+			client['_updateBroadcastNodeValues']()
+			vi.advanceTimersByTime(BROADCAST_REBUILD_DELAY)
+			await nextTick()
+
+			// Each value gets a valueChanged event and the sockets get the node once
+			expect(onValueChanged).toHaveBeenCalledTimes(2)
+			expect(op.emit).toHaveBeenCalledTimes(1)
+			expect(op.emit.mock.calls[0][0]).toBe('NODE_UPDATED')
+		})
+
+		it('emits nothing when a rebuild finds the same values in another order', () => {
+			// Build the broadcast node with two values
+			definedValueIds = [
+				broadcastValueId('targetValue'),
+				broadcastValueId('other'),
+			]
+			client['_updateBroadcastNodeValues']()
+			vi.advanceTimersByTime(BROADCAST_REBUILD_DELAY)
+
+			// Rebuild with the same values in reverse order
+			const onValueChanged = vi.fn()
+			client.on('valueChanged', onValueChanged)
+			definedValueIds = [...definedValueIds].reverse()
+			client['_updateBroadcastNodeValues']()
+			vi.advanceTimersByTime(BROADCAST_REBUILD_DELAY)
+
+			// No valueChanged event is emitted
+			expect(onValueChanged).not.toHaveBeenCalled()
+
+			// Rebuild with a new ccVersion on one value
+			definedValueIds = [
+				broadcastValueId('targetValue'),
+				{ ...broadcastValueId('other'), ccVersion: 3 },
+			]
+			client['_updateBroadcastNodeValues']()
+			vi.advanceTimersByTime(BROADCAST_REBUILD_DELAY)
+
+			// The changed value set emits valueChanged for both values
+			expect(onValueChanged).toHaveBeenCalledTimes(2)
+		})
+
+		it('runs no pending broadcast rebuild after close', async () => {
+			// Close the client while a rebuild is pending
+			const rebuild = vi.spyOn(
+				client as any,
+				'_doUpdateBroadcastNodeValues',
+			)
+			client['_updateBroadcastNodeValues']()
+			await client.close()
+
+			// The rebuild never runs
+			vi.advanceTimersByTime(BROADCAST_REBUILD_DELAY)
+			expect(rebuild).not.toHaveBeenCalled()
+		})
+
+		it('skips a pending broadcast rebuild after the driver shut down', async () => {
+			// Let the driver shutdown clear its ready flag
+			client['_driver']['shutdown'] = vi.fn(() => {
+				client['_driver']['ready'] = false
+				return Promise.resolve(true)
+			})
+
+			// Shut down while a rebuild is pending
+			client['_updateBroadcastNodeValues']()
+			await client.shutdownZwaveAPI()
+
+			// Only the initial build read the values
+			vi.advanceTimersByTime(BROADCAST_REBUILD_DELAY)
+			expect(getDefinedValueIDs).toHaveBeenCalledTimes(1)
+		})
+
+		it('takes the LR broadcast values from the new controller when the broadcast nodes are created again', () => {
+			function controllerWithLRValue(property: string) {
+				const instance = {
+					getDefinedValueIDs: () => [broadcastValueId(property)],
+				}
+				return {
+					instance,
+					controller: {
+						getBroadcastNode: vi.fn(() => ({ getDefinedValueIDs })),
+						getBroadcastNodeLR: vi.fn(() => instance),
+						supportsLongRange: true,
+						nodes: new Map([
+							[256, { protocol: Protocols.ZWaveLongRange }],
+						]),
+					},
+				}
+			}
+
+			// Create the broadcast nodes with a controller that has an LR node
+			const before = controllerWithLRValue('before')
+			client['_driver']['controller'] = before.controller
+			client['_createBroadcastNodes']()
+			expect(client['_virtualNodes'].get(4095)).toBe(before.instance)
+
+			// Replace the controller like a soft reset or NVM restore does
+			const after = controllerWithLRValue('after')
+			client['_driver']['controller'] = after.controller
+			client['_createBroadcastNodes']()
+
+			// The LR broadcast node uses the new instance and its values
+			expect(client['_virtualNodes'].get(4095)).toBe(after.instance)
+			expect(Object.keys(client['_nodes'].get(4095).values)).toEqual([
+				'37-0-after',
+			])
+		})
+
+		describe('MQTT writes', () => {
+			let gateway: Gateway
+			let writeValue: ReturnType<typeof vi.spyOn>
+
+			beforeEach(() => {
+				gateway = new Gateway(
+					{ type: GatewayType.VALUEID, values: [] } as any,
+					client,
+					{
+						publish: vi.fn(),
+						subscribe: vi.fn(async () => {}),
+					} as any,
+				)
+				closeWatchers()
+				gateway['topicValues'] = {}
+				gateway['topicLevels'] = []
+				gateway['discovered'] = {}
+				client.on(
+					'valueChanged',
+					gateway['_onValueChanged'].bind(gateway),
+				)
+				writeValue = vi
+					.spyOn(client, 'writeValue')
+					.mockResolvedValue({ status: 255 } as any)
+			})
+
+			it('reach a new broadcast value before its rebuild runs', async () => {
+				// Add a broadcast value and stop before the rebuild runs
+				definedValueIds = [
+					...definedValueIds,
+					broadcastValueId('other'),
+				]
+				client['_updateBroadcastNodeValues']()
+				vi.advanceTimersByTime(1000)
+
+				// Write to the topic of the new value
+				await gateway['_onWriteRequest'](
+					['255', '37', '0', 'other'],
+					true,
+				)
+
+				// The write goes to the new broadcast value
+				expect(writeValue).toHaveBeenCalledTimes(1)
+				expect(writeValue.mock.calls[0][0]).toMatchObject({
+					nodeId: 255,
+					property: 'other',
+				})
+				expect(writeValue.mock.calls[0][1]).toBe(true)
+			})
+
+			it('to an unknown topic of another node leave the rebuild pending', async () => {
+				// Write to an unknown topic of node 2 while a rebuild is pending
+				client['_updateBroadcastNodeValues']()
+				await gateway['_onWriteRequest'](
+					['2', '37', '0', 'targetValue'],
+					true,
+				)
+
+				// The write is dropped and the rebuild still waits
+				expect(writeValue).not.toHaveBeenCalled()
+				expect(getDefinedValueIDs).toHaveBeenCalledTimes(1)
+				expect(client['broadcastRebuildTimeout']).toBeTruthy()
+			})
 		})
 	})
 })
