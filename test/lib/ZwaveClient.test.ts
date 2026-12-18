@@ -1051,7 +1051,7 @@ describe('#ZwaveClient', () => {
 			client['closed'] = false
 			client['_driver'] = {
 				controller: {
-					// a new instance per call, like the driver
+					// A new instance per call, like the driver
 					getBroadcastNode: vi.fn(() => ({ getDefinedValueIDs })),
 					supportsLongRange: false,
 					nodes: new Map(),
@@ -1124,7 +1124,7 @@ describe('#ZwaveClient', () => {
 			definedValueIds = []
 			client['_updateBroadcastNodeValues']()
 
-			// writes must not target the removed node while the rebuild waits
+			// Writes must not target the removed node while the rebuild waits
 			expect(client['_virtualNodes'].get(255)).not.toBe(instance)
 			expect(broadcastValueKeys()).toEqual(['37-0-targetValue'])
 
