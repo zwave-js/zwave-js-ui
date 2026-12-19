@@ -129,4 +129,27 @@ class SocketManager extends TypedEventEmitter<SocketManagerEventCallbacks> {
 	}
 }
 
+/**
+ * Whether a socket is in `room` and not in `except`. Check this before
+ * emitting to a room, because socket.io serializes the packet even when no
+ * socket receives it.
+ */
+export function hasSocketsInRoom(
+	io: SocketServer,
+	room: string,
+	except?: string,
+): boolean {
+	const rooms = io.sockets.adapter.rooms
+	const members = rooms.get(room)
+	if (!members) return false
+
+	const excluded = except ? rooms.get(except) : undefined
+	if (!excluded) return members.size > 0
+
+	for (const id of members) {
+		if (!excluded.has(id)) return true
+	}
+	return false
+}
+
 export default SocketManager
