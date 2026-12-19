@@ -3,6 +3,7 @@ import { Protocols } from '@zwave-js/core'
 import { ProvisioningEntryStatus } from 'zwave-js'
 import ZwaveClient, { MAX_CACHED_SNIPPETS } from '../../api/lib/ZwaveClient.ts'
 import jsonStore from '../../api/lib/jsonStore.ts'
+import { socketEvents } from '../../api/lib/SocketEvents.ts'
 
 // Tests that only touch `throttledFunctions` skip the real constructor with
 // `createClient()`; tests that need instance-field callbacks run it through
@@ -785,6 +786,87 @@ describe('#ZwaveClient', () => {
 			expect(client['emitNodeUpdate']).toHaveBeenCalledWith(node, {
 				neighbors: [1, 3],
 			})
+		})
+	})
+
+	describe('#refreshNeighbors()', () => {
+		let client: ZwaveClient
+		let toggleRF: ReturnType<typeof vi.fn>
+		let getNodeNeighbors: ReturnType<typeof vi.fn>
+
+		beforeEach(() => {
+			vi.useFakeTimers()
+			toggleRF = vi.fn().mockResolvedValue(true)
+			getNodeNeighbors = vi.fn((id: number) =>
+				Promise.resolve(id === 2 ? [1, 3] : [1, 2]),
+			)
+			client = createClient()
+			client['_driverReady'] = true
+			client['_nodes'] = new Map([
+				[2, { id: 2 }],
+				[3, { id: 3, neighbors: [1] }],
+			]) as any
+			client['_driver'] = {
+				controller: {
+					nodes: new Map([
+						[2, { protocol: Protocols.ZWave }],
+						[3, { protocol: Protocols.ZWave }],
+					]),
+					getNodeNeighbors,
+					toggleRF,
+				},
+			} as any
+			client['logNode'] = vi.fn()
+			client['sendToSocket'] = vi.fn()
+		})
+
+		afterEach(() => {
+			vi.useRealTimers()
+		})
+
+		it('reads every node with the radio off', async () => {
+			expect(await client.refreshNeighbors()).toEqual({
+				2: [1, 3],
+				3: [1, 2],
+			})
+			expect(toggleRF.mock.calls).toEqual([[false], [true]])
+			const [off, on] = toggleRF.mock.invocationCallOrder
+			for (const read of getNodeNeighbors.mock.invocationCallOrder) {
+				expect(read).toBeGreaterThan(off)
+				expect(read).toBeLessThan(on)
+			}
+		})
+
+		it('sends the new neighbors to all clients', async () => {
+			await client.refreshNeighbors()
+			expect(vi.mocked(client['sendToSocket']).mock.calls).toEqual([
+				[socketEvents.nodeUpdated, { id: 2, neighbors: [1, 3] }, true],
+				[socketEvents.nodeUpdated, { id: 3, neighbors: [1, 2] }, true],
+			])
+		})
+
+		it('keeps the old neighbors of a node that cannot be read', async () => {
+			getNodeNeighbors.mockImplementation((id: number) =>
+				id === 3
+					? Promise.reject(new Error('read failed'))
+					: Promise.resolve([1, 3]),
+			)
+			expect(await client.refreshNeighbors()).toEqual({
+				2: [1, 3],
+				3: [1],
+			})
+			expect(client['sendToSocket']).toHaveBeenCalledTimes(1)
+			expect(toggleRF).toHaveBeenLastCalledWith(true)
+		})
+
+		it('turns the radio back on when the refresh fails', async () => {
+			client.getNodeNeighbors = vi
+				.fn()
+				.mockRejectedValue(new Error('refresh failed'))
+			await expect(client.refreshNeighbors()).rejects.toThrow(
+				'refresh failed',
+			)
+			expect(toggleRF).toHaveBeenLastCalledWith(true)
 		})
 	})
 
