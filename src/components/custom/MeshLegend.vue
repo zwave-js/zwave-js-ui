@@ -253,8 +253,6 @@ const SHAPES = [
 	['Battery', nodeShapeSvg('battery', UNSHADED)],
 ]
 
-// the graph draws only the two route lines and one-way neighbors, plus
-// priority routes, and neighbors when asked to (the `neighbors` prop)
 const GRAPH_LINES = new Set([
 	'Route (last working)',
 	'Backup route',
@@ -272,7 +270,6 @@ export default {
 		},
 		/** open the card below the button, for a legend at the top of a view */
 		below: Boolean,
-		/** graph mode: it draws neighbor lines too ("Show neighbors") */
 		neighbors: Boolean,
 	},
 	data() {

@@ -405,10 +405,9 @@ function buildLinks(nodes, paths, shown, ghosts, pos, cid) {
 			add('failed', a, b, { route: n.id })
 		}
 	}
-	for (const n of nodes) {
-		if (!shown.has(n.id) || ghosts.has(n.id)) continue
-		for (const nb of n.neighbors ?? []) {
-			if (shown.has(nb) && !ghosts.has(nb)) add('neighbor', n.id, nb)
+	for (const { a, b } of neighborPairs(nodes, { includeOneWay: true })) {
+		if (shown.has(a) && shown.has(b) && !ghosts.has(a) && !ghosts.has(b)) {
+			add('neighbor', a, b)
 		}
 	}
 	return [...links.values()]
@@ -510,7 +509,8 @@ function weakHops(n, kind, route, cid, hops) {
 export function meshHealth(nodes) {
 	const cid = controllerIdOf(nodes)
 	const byId = new Map(nodes.map((n) => [n.id, n]))
-	const tablesKnown = neighborTablesKnown(nodes)
+	const known = nodes.filter((n) => n.neighbors?.length).length
+	const tablesKnown = nodes.length > 1 && known >= (nodes.length - 1) / 2
 	const flags = new Map()
 	const flag = (id, level, reason) => {
 		const f = flags.get(id) ?? { level, reasons: [] }
@@ -522,7 +522,7 @@ export function meshHealth(nodes) {
 	for (const n of nodes) {
 		if (n.isControllerNode) continue
 		const ok = statusOf(n) === 'ok'
-		if (tablesKnown && ok && n.neighbors != null) flagNeighborCount(n, flag)
+		if (tablesKnown && ok) flagNeighborCount(n, flag)
 		if (!lwrOf(n) && !nlwrOf(n)) {
 			if (ok) flag(n.id, 'warn', 'No route statistics yet')
 		} else if (!lwrOf(n)) {
@@ -550,7 +550,7 @@ export function meshHealth(nodes) {
 	for (const n of nodes) {
 		for (const nb of n.neighbors ?? []) {
 			const other = byId.get(nb)
-			if (isOneWay(n.id, other, tablesKnown)) {
+			if (isOneWay(n.id, other)) {
 				oneWay.push({ from: n.id, to: nb })
 			}
 		}
@@ -558,32 +558,22 @@ export function meshHealth(nodes) {
 	return { nodes: flags, hops: [...hops.values()], oneWay }
 }
 
-// Empty tables may still be waiting for their first cache refresh.
-function neighborTablesKnown(nodes) {
-	const known = nodes.filter((n) => n.neighbors?.length).length
-	return nodes.length > 1 && known >= (nodes.length - 1) / 2
+function isOneWay(id, other) {
+	// An empty table may not have been fetched yet.
+	return other?.neighbors?.length > 0 && !other.neighbors.includes(id)
 }
 
-function isOneWay(id, other, tablesKnown) {
-	const table = other?.neighbors
-	return (
-		table != null &&
-		(table.length > 0 || tablesKnown) &&
-		!table.includes(id)
-	)
-}
-
-/** Unlike the floorplan, the graph draws one-way pairs only as dotted lines. */
-export function neighborPairs(nodes) {
-	const tablesKnown = neighborTablesKnown(nodes)
+/** The graph draws one-way links separately. The floorplan shows all pairs. */
+export function neighborPairs(nodes, { includeOneWay = false } = {}) {
 	const byId = new Map(nodes.map((n) => [n.id, n]))
 	const pairs = new Map()
-	for (const n of nodes) {
-		for (const nb of n.neighbors ?? []) {
-			const other = byId.get(nb)
-			if (!other || isOneWay(n.id, other, tablesKnown)) continue
-			const [a, b] = n.id < nb ? [n.id, nb] : [nb, n.id]
-			pairs.set(`${a}-${b}`, { a, b })
+	for (const { id: a, neighbors } of nodes) {
+		for (const b of neighbors ?? []) {
+			const other = byId.get(b)
+			if (!other || a === b || (!includeOneWay && isOneWay(a, other)))
+				continue
+			const key = linkKey('neighbor', a, b)
+			if (!pairs.has(key)) pairs.set(key, { a, b })
 		}
 	}
 	return [...pairs.values()]
