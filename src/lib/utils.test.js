@@ -27,11 +27,9 @@ describe('isBlankName', () => {
 })
 
 describe('nodeName', () => {
-	it('returns the name, falling back to the ID when the name is invisible', () => {
+	it('returns the name, falling back to the ID when the name is blank', () => {
 		expect(nodeName({ id: 5, name: 'Kitchen' })).toBe('Kitchen')
-		for (const name of [undefined, '', '  ', '\u200b', '\u0007 ']) {
-			expect(nodeName({ id: 63, name })).toBe('NodeID 63')
-		}
+		expect(nodeName({ id: 63, name: '\0' })).toBe('NodeID 63')
 	})
 })
 

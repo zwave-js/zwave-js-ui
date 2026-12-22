@@ -34,18 +34,12 @@ export function plural(count, word, many = `${word}s`) {
 	return `${count} ${count === 1 ? word : many}`
 }
 
-/**
- * True for a name with nothing to show: missing, or only spaces, control or
- * format characters (e.g. a NUL or a zero-width space)
- */
+/** True when a name shows nothing, e.g. empty, a NUL or a zero-width space */
 export function isBlankName(name) {
-	return /^[\s\p{C}]*$/u.test(name ?? '')
+	return /^[\s\p{Cc}\p{Cf}]*$/u.test(name ?? '')
 }
 
-/**
- * A node's name for labels, or "NodeID <id>" when it has none. A blank
- * name counts as none, or the label would be invisible.
- */
+/** A node's name, or "NodeID <id>" when the name is blank */
 export function nodeName(node) {
 	return isBlankName(node.name) ? `NodeID ${node.id}` : node.name
 }

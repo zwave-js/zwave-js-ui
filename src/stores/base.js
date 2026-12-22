@@ -306,9 +306,9 @@ const useBaseStore = defineStore('base', {
 				n = Object.assign(this.nodes[index], n)
 			}
 
-			n._name =
-				nodeName(n) +
-				(n.loc && !isBlankName(n.name) ? ` (${n.loc})` : '')
+			// a blank-named node shows only its ID, without the location
+			const named = !isBlankName(n.name)
+			n._name = nodeName(n) + (named && n.loc ? ` (${n.loc})` : '')
 
 			// make them observable
 			if (!n.statistics) {

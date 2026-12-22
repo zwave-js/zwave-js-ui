@@ -32,6 +32,8 @@ src/
 `app.confirm(title, text, level, options)` renders inputs and resolves with an object keyed by each input's `key`, or `{}` when cancelled. Use it for simple forms instead of creating a dialog component. Only write a dedicated dialog for complex flows (QR scanning, multi-step wizards); look at `components/dialogs/` first.
 
 ```js
+import { nodeName } from '@/lib/utils.js'
+
 const result = await this.app.confirm('New entry', '', 'info', {
 	confirmText: 'Add',
 	width: 500,

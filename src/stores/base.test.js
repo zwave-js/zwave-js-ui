@@ -1,4 +1,12 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+	afterAll,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 
 describe('base store', () => {
@@ -9,7 +17,10 @@ describe('base store', () => {
 		vi.stubGlobal('localStorage', { getItem: () => null })
 		vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) })
 		useBaseStore = (await import('./base.js')).default
-		return () => vi.unstubAllGlobals()
+	})
+
+	afterAll(() => {
+		vi.unstubAllGlobals()
 	})
 
 	beforeEach(() => {
