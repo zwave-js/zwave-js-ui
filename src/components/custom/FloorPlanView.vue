@@ -80,6 +80,31 @@
 							}}</v-list-item-title>
 						</v-list-item>
 						<v-list-item
+							prepend-icon="download"
+							@click="exportMaps(false)"
+						>
+							<v-list-item-title
+								>Export current map…</v-list-item-title
+							>
+						</v-list-item>
+						<v-list-item
+							v-if="floorPlans.maps.length > 1"
+							prepend-icon="checklist"
+							@click="exportMaps(true)"
+						>
+							<v-list-item-title
+								>Export selected maps…</v-list-item-title
+							>
+						</v-list-item>
+						<!-- matching needs the home ID, like editing -->
+						<v-list-item
+							prepend-icon="upload"
+							:disabled="!appInfo.homeHex"
+							@click="importMaps"
+						>
+							<v-list-item-title>Import…</v-list-item-title>
+						</v-list-item>
+						<v-list-item
 							prepend-icon="delete"
 							base-color="error"
 							@click="deleteMap"
@@ -184,8 +209,21 @@
 				<v-btn color="primary" prepend-icon="add" @click="newMap"
 					>New map</v-btn
 				>
+				<v-btn
+					variant="outlined"
+					prepend-icon="upload"
+					:disabled="!appInfo.homeHex"
+					@click="importMaps"
+					>Import</v-btn
+				>
 			</template>
 		</v-empty-state>
+		<dialog-floor-plan-import
+			v-model="showImport"
+			:file="importFile"
+			:content="importContent"
+			@imported="onImported"
+		/>
 	</div>
 </template>
 
@@ -196,7 +234,7 @@ import useBaseStore from '../../stores/base.js'
 import InstancesMixin from '../../mixins/InstancesMixin.js'
 import ConfigApis from '../../apis/ConfigApis.js'
 import { Settings } from '@/modules/Settings'
-import { escapeHtml } from '@/lib/utils.js'
+import { download, escapeHtml, padNumber } from '@/lib/utils.js'
 
 const settings = new Settings(localStorage)
 
@@ -219,6 +257,9 @@ export default {
 		FloorPlanMap: defineAsyncComponent(
 			() => import('@/components/custom/FloorPlanMap.vue'),
 		),
+		DialogFloorPlanImport: defineAsyncComponent(
+			() => import('@/components/dialogs/DialogFloorPlanImport.vue'),
+		),
 	},
 	emits: ['node-click'],
 	data() {
@@ -229,6 +270,9 @@ export default {
 			limits: null,
 			loaded: false,
 			editing: false,
+			showImport: false,
+			importFile: null,
+			importContent: null,
 		}
 	},
 	computed: {
@@ -539,6 +583,171 @@ export default {
 						background: saved.background,
 					})),
 			)
+		},
+		/** checkboxes to pick maps, with one on top that sets them all */
+		exportMapInputs() {
+			const maps = this.floorPlans.maps
+			const key = (m) => `map-${m.id}`
+			return [
+				{
+					type: 'checkbox',
+					label: 'All maps',
+					key: 'all',
+					default: false,
+					hint: 'Select at least one map',
+					rules: [
+						(_, values) =>
+							maps.some((m) => values[key(m)]) ||
+							'Select at least one map',
+					],
+					onChange: (values, checked) => {
+						for (const m of maps) values[key(m)] = checked
+					},
+				},
+				...maps.map((m) => ({
+					type: 'checkbox',
+					label: m.name,
+					key: key(m),
+					default: m.id === this.currentMap.id,
+					onChange: (values, checked) => {
+						values.all = maps.every((x) =>
+							x.id === m.id ? checked : values[key(x)],
+						)
+					},
+				})),
+			]
+		},
+		/** @param select let the user pick the maps, instead of the current one */
+		async exportMaps(select) {
+			const current = this.currentMap
+			const today = new Date()
+			const pad = (n) => padNumber(n, 2)
+			const fileName = `zwjsui_floorplan_${today.getFullYear()}${pad(today.getMonth() + 1)}${pad(today.getDate())}.json`
+			// Chrome and Edge (on https or localhost) can ask where to save;
+			// elsewhere the browser decides, a page can't see the folder
+			const canPick = 'showSaveFilePicker' in window
+			const where = canPick
+				? 'Your browser asks where to save it.'
+				: "It goes to your browser's downloads folder, or your browser asks where to save it if it's set to ask."
+			const res = await this.app.confirm(
+				select ? 'Export selected maps' : 'Export current map',
+				`Saves ${select ? 'the maps with their pictures' : `"${escapeHtml(current.name)}" with its pictures`} and node positions, to import here or on another install. ${where}`,
+				'info',
+				{
+					confirmText: 'Export',
+					width: 450,
+					inputs: [
+						...(select ? this.exportMapInputs() : []),
+						{
+							type: 'text',
+							label: 'File name',
+							key: 'fileName',
+							required: true,
+							default: fileName,
+						},
+					],
+				},
+			)
+			if (!res.fileName) return
+			const name = res.fileName.endsWith('.json')
+				? res.fileName
+				: `${res.fileName}.json`
+			// the save dialog needs the click that just happened, so it opens
+			// before the export is fetched
+			let handle = null
+			if (canPick) {
+				try {
+					handle = await window.showSaveFilePicker({
+						suggestedName: name,
+						types: [
+							{
+								description: 'Floorplan file',
+								accept: { 'application/json': ['.json'] },
+							},
+						],
+					})
+				} catch (error) {
+					if (error.name === 'AbortError') return
+					// not allowed here after all: fall back to a download
+				}
+			}
+			try {
+				const ids = select
+					? this.floorPlans.maps
+							.filter((m) => res[`map-${m.id}`])
+							.map((m) => m.id)
+					: [current.id]
+				const out = await ConfigApis.exportFloorPlans(ids)
+				if (!out.success) throw Error(out.message)
+				const blob = new Blob([JSON.stringify(out.data)], {
+					type: 'application/json',
+				})
+				if (handle) {
+					const writable = await handle.createWritable()
+					await writable.write(blob)
+					await writable.close()
+					this.showSnackbar(`Saved ${handle.name}`, 'success')
+				} else {
+					download(URL.createObjectURL(blob), name)
+					this.showSnackbar(
+						`Saved ${name} to your browser's downloads`,
+						'success',
+					)
+				}
+			} catch (error) {
+				this.showSnackbar(`Export failed: ${error.message}`, 'error')
+			}
+		},
+		async importMaps() {
+			const { file } = await this.app.confirm(
+				'Import floorplans',
+				'Choose a floorplan file exported from Z-Wave JS UI. You check the node matches before anything is added.',
+				'info',
+				{
+					confirmText: 'Next',
+					width: 450,
+					inputs: [
+						{
+							type: 'file',
+							label: 'Floorplan file',
+							key: 'file',
+							required: true,
+							accept: 'application/json,.json',
+						},
+					],
+				},
+			)
+			if (!file) return
+			// read here for the matching; the server checks it all on import
+			try {
+				const content = JSON.parse(await file.text())
+				if (
+					content?.format !== 'zwjsui-floorplan' ||
+					!Array.isArray(content.nodes) ||
+					!Array.isArray(content.maps)
+				) {
+					throw Error("it isn't a floorplan file")
+				}
+				this.importFile = file
+				this.importContent = content
+				this.showImport = true
+			} catch (error) {
+				this.showSnackbar(
+					`Can't import that file: ${error instanceof SyntaxError ? "it isn't JSON" : error.message}`,
+					'error',
+				)
+			}
+		},
+		async onImported({ maps, placed, skipped }) {
+			await this.loadFloorPlans()
+			if (maps.length) this.selectMap(maps[0].id)
+			// with devices left out, the dialog lists them
+			if (!skipped.length) {
+				this.showSnackbar(
+					`Imported ${maps.length} map${maps.length === 1 ? '' : 's'} with ${placed} node${placed === 1 ? '' : 's'} placed`,
+					'success',
+				)
+			}
 		},
 		/** the map reports each picture that won't load once */
 		onImageError() {
