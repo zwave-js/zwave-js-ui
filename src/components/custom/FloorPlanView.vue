@@ -228,7 +228,7 @@ import useBaseStore from '../../stores/base.js'
 import InstancesMixin from '../../mixins/InstancesMixin.js'
 import ConfigApis from '../../apis/ConfigApis.js'
 import { Settings } from '@/modules/Settings'
-import { download, escapeHtml } from '@/lib/utils.js'
+import { download, escapeHtml, padNumber } from '@/lib/utils.js'
 
 const settings = new Settings(localStorage)
 
@@ -615,7 +615,7 @@ export default {
 		async exportMaps(select) {
 			const current = this.currentMap
 			const today = new Date()
-			const pad = (n) => String(n).padStart(2, '0')
+			const pad = (n) => padNumber(n, 2)
 			const fileName = `zwjsui_floorplan_${today.getFullYear()}${pad(today.getMonth() + 1)}${pad(today.getDate())}.json`
 			// Chrome and Edge (on https or localhost) can ask where to save;
 			// elsewhere the browser decides, a page can't see the folder

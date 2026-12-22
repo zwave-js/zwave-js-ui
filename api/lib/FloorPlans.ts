@@ -1035,7 +1035,7 @@ export class FloorPlans {
 					.map((ref) => matches[ref])
 					.filter(Boolean),
 			},
-			view: checkView(m.view),
+			view: m.view,
 			placements: [],
 		}
 		if (m.background) {

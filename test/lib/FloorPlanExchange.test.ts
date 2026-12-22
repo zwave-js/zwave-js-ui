@@ -366,6 +366,23 @@ describe('#FloorPlanExchange', () => {
 		bad({ ...minimal, format: 'toposite-map' }, 'wrong format')
 		bad({ ...minimal, version: 3 }, "version 3 isn't supported")
 		bad({ ...minimal, maps: [] }, 'map list')
+		bad({ ...minimal, maps: Array(51).fill(map) }, 'map list')
+		bad({ ...minimal, nodes: Array(5001).fill({}) }, 'node list')
+		bad(
+			{
+				...minimal,
+				maps: [
+					{
+						...map,
+						background: {
+							imageRect: { x: 0, y: 0, w: 1, h: 1 },
+							image: { data: 5 },
+						},
+					},
+				],
+			},
+			'background picture has no data',
+		)
 		bad({ ...minimal, maps: [{ ...map, widthPx: 0 }] }, 'map size')
 		bad(
 			{
