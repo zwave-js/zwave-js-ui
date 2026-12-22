@@ -78,6 +78,8 @@ socket.emit("SUBSCRIBE", { channels: ["all"] });
 | `rebuild` | `REBUILD_ROUTES_PROGRESS` | Network route rebuild progress |
 | `diagnostics` | `HEALTH_CHECK_PROGRESS`, `LINK_RELIABILITY` | Node health check and link reliability test progress |
 
+When a node becomes ready, sockets in both `nodes` and `values` get no `VALUE_UPDATED` for its values. The `NODE_UPDATED` with the whole node that follows carries them.
+
 ### Events not requiring subscriptions
 
 These events are always delivered directly to the requesting socket and do not require channel subscriptions:
