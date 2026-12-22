@@ -96,7 +96,12 @@
 								>Export selected maps…</v-list-item-title
 							>
 						</v-list-item>
-						<v-list-item prepend-icon="upload" @click="importMaps">
+						<!-- matching needs the home ID, like editing -->
+						<v-list-item
+							prepend-icon="upload"
+							:disabled="!appInfo.homeHex"
+							@click="importMaps"
+						>
 							<v-list-item-title>Import…</v-list-item-title>
 						</v-list-item>
 						<v-list-item
@@ -207,6 +212,7 @@
 				<v-btn
 					variant="outlined"
 					prepend-icon="upload"
+					:disabled="!appInfo.homeHex"
 					@click="importMaps"
 					>Import</v-btn
 				>

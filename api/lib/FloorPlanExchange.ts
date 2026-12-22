@@ -230,7 +230,7 @@ export async function buildExport({
 			nodeId: Number(id),
 			name: n?.name || null,
 			loc: n?.loc || null,
-			deviceId: cleanDeviceId(n?.deviceId),
+			deviceId: n?.deviceId ?? null,
 			productLabel: n?.productLabel || null,
 			manufacturer: n?.manufacturer || null,
 			firmwareVersion: n?.firmwareVersion || null,
@@ -322,7 +322,7 @@ export function parseImport(bytes: Buffer): ParsedImport {
 	if (file?.format !== FORMAT) throw bad('wrong format')
 	if (file.version !== FORMAT_VERSION) {
 		throw bad(
-			`version ${file.version} isn't supported (this release reads version ${FORMAT_VERSION})`,
+			`version ${String(file.version).slice(0, 20)} isn't supported (this release reads version ${FORMAT_VERSION})`,
 		)
 	}
 
