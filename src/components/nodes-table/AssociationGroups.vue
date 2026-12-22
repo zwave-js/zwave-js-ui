@@ -99,7 +99,7 @@ import useBaseStore from '../../stores/base.js'
 import InstancesMixin from '../../mixins/InstancesMixin.js'
 import { getEnumMemberName } from '@zwave-js/shared'
 import { AssociationCheckResult } from '@zwave-js/cc'
-import { getAssociationAddress } from '../../lib/utils'
+import { getAssociationAddress, nodeName } from '../../lib/utils'
 import { defineAsyncComponent } from 'vue'
 import { Protocols } from '@zwave-js/core'
 
@@ -146,7 +146,7 @@ export default {
 		getAssociationAddress,
 		getNodeName(nodeId) {
 			const node = this.nodes[this.nodesMap.get(nodeId)]
-			return node ? node._name : 'NodeID_' + nodeId
+			return node ? node._name : nodeName({ id: nodeId })
 		},
 		getEndpointLabel(nodeId, endpoint) {
 			const node = this.nodes[this.nodesMap.get(nodeId)]

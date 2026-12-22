@@ -98,7 +98,7 @@ import { protocolDataRateToString } from '@zwave-js/core'
 import ConfigApis from '@/apis/ConfigApis.js'
 import MeshHealthCard from '@/components/custom/MeshHealthCard.vue'
 import MeshLegend from '@/components/custom/MeshLegend.vue'
-import { escapeHtml, plural } from '@/lib/utils.js'
+import { escapeHtml, nodeName, plural } from '@/lib/utils.js'
 import {
 	GHOST_COLORS,
 	HEALTH_CHIP_TEXT,
@@ -118,7 +118,6 @@ import {
 	meshHealth,
 	nlwrOf,
 	nodeColor,
-	nodeName,
 	nodeShapeSvg,
 	nodeShapeType,
 	rateColor,
