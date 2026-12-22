@@ -563,7 +563,7 @@ function isOneWay(id, other) {
 	return other?.neighbors?.length > 0 && !other.neighbors.includes(id)
 }
 
-/** The graph draws one-way links separately. The floorplan shows all pairs. */
+/** Each neighbor pair once; one-way entries only with `includeOneWay`. */
 export function neighborPairs(nodes, { includeOneWay = false } = {}) {
 	const byId = new Map(nodes.map((n) => [n.id, n]))
 	const pairs = new Map()

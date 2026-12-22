@@ -414,6 +414,12 @@ describe('meshView', () => {
 			{ a: 1, b: 3 },
 			{ a: 4, b: 5 },
 		])
+		expect(neighborPairs(mesh, { includeOneWay: true })).toEqual([
+			{ a: 1, b: 2 },
+			{ a: 1, b: 3 },
+			{ a: 2, b: 3 },
+			{ a: 4, b: 5 },
+		])
 		expect(neighborPairs([node(1), node(2)])).toEqual([])
 	})
 

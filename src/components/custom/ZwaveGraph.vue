@@ -407,6 +407,7 @@ export default {
 			invertNodesFilter: false,
 			refreshTimeout: null,
 			updateTimeout: null,
+			stabilizeTimeout: null,
 			loading: false,
 			priorityEdges: {}, // keeps track of the edges that should be shown in overview
 		}
@@ -471,10 +472,7 @@ export default {
 			useBaseStore().savePreferences({
 				meshGraph: { showNeighbors: v },
 			})
-			if (this.network && this.syncNeighbors()) {
-				this.handleSelectNode({ nodes: this.selectedNodes }, true)
-				if (!this.loading) this.stabilizeGraph()
-			}
+			this.applyHealth()
 		},
 	},
 	mounted() {
@@ -509,6 +507,10 @@ export default {
 
 		if (this.updateTimeout) {
 			clearTimeout(this.updateTimeout)
+		}
+
+		if (this.stabilizeTimeout) {
+			clearTimeout(this.stabilizeTimeout)
 		}
 
 		if (this.hoverNodeTimeout) {
@@ -982,7 +984,14 @@ export default {
 			if (this.selectedNodes.length) {
 				this.handleSelectNode({ nodes: this.selectedNodes }, true)
 			}
-			if (neighborsChanged && !this.loading) this.stabilizeGraph()
+			if (neighborsChanged) this.scheduleStabilize()
+		},
+		// a neighbor refresh updates one node at a time: lay out once at the end
+		scheduleStabilize() {
+			clearTimeout(this.stabilizeTimeout)
+			this.stabilizeTimeout = setTimeout(() => {
+				if (!this.loading) this.stabilizeGraph()
+			}, 500)
 		},
 		nodeLabel(id) {
 			return labelOf(useBaseStore().getNode(id))
@@ -1042,6 +1051,7 @@ export default {
 			edges.add(added)
 			return true
 		},
+		/** a neighbor or one-way line shows in the overview, or when it touches a selected node */
 		neighborEdgeHidden(edge, selectedNodes) {
 			return (
 				selectedNodes.length > 0 &&

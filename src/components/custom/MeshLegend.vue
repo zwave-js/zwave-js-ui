@@ -270,6 +270,7 @@ export default {
 		},
 		/** open the card below the button, for a legend at the top of a view */
 		below: Boolean,
+		/** the graph draws neighbor lines too */
 		neighbors: Boolean,
 	},
 	data() {
