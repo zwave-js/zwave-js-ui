@@ -149,7 +149,16 @@ describe('floorPlanMatch', () => {
 			LOCAL,
 			'cdfbb3c7',
 		)
-		expect([twice.a.key, twice.b.key]).toEqual([null, null])
+		expect(twice.a).toEqual({
+			key: null,
+			confidence: 'none',
+			contested: true,
+		})
+		expect(twice.b).toEqual({
+			key: null,
+			confidence: 'none',
+			contested: true,
+		})
 
 		// a node taken at a stronger level isn't offered again lower down
 		const once = proposeMatches(

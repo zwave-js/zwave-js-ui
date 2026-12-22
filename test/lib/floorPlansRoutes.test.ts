@@ -21,6 +21,9 @@ const { default: backupManager } = await import(
 const { default: floorPlans, MAX_IMAGE_BYTES } = await import(
 	'../../api/lib/FloorPlans.ts'
 )
+const { MAX_FILE_BYTES, buildExport } = await import(
+	'../../api/lib/FloorPlanExchange.ts'
+)
 
 // a real 1x1 PNG
 const PNG1 = Buffer.from(
@@ -199,22 +202,32 @@ describe('floorplans API', () => {
 	it('exports and imports maps', async () => {
 		const { data: map } = await api('POST', '/maps', { name: 'Loft' })
 		await upload(map.id, PNG1)
+		// no Z-Wave in this test: a map without nodes exports anyway
+		const bare = await api('GET', `/export?maps=${map.id}`)
+		expect(bare.success).toBe(true)
+		expect(bare.data.maps.map((m) => m.name)).toEqual(['Loft'])
+		expect(await api('GET', '/export?maps=nope')).toEqual({
+			success: false,
+			message: 'No such map',
+		})
+
 		await api('PUT', `/maps/${map.id}/placements`, {
 			placements: [
 				{ deviceKey: K(5), x: 1, y: 1 },
 				{ deviceKey: K(6), x: 2, y: 2 },
 			],
 		})
-
-		const exported = await api('GET', `/export?maps=${map.id}`)
-		expect(exported.success).toBe(true)
-		const file = exported.data
-		expect(file.maps.map((m) => m.name)).toEqual(['Loft'])
-		expect(file.nodes.map((n) => n.nodeId)).toEqual([5, 6])
-		expect(await api('GET', '/export?maps=nope')).toEqual({
+		expect(await api('GET', `/export?maps=${map.id}`)).toMatchObject({
 			success: false,
-			message: 'No such map',
+			message: expect.stringContaining("Z-Wave isn't ready"),
 		})
+		const file = await buildExport({
+			data: await floorPlans.load(),
+			mapIds: [map.id],
+			nodes: [5, 6].map((id) => ({ key: K(id), id, controller: false })),
+			imagesDir: floorPlans.imagesDir,
+		})
+		expect(file.nodes.map((n) => n.nodeId)).toEqual([5, 6])
 
 		const importFile = (body: string | null, matches?: unknown) => {
 			const form = new FormData()
@@ -268,6 +281,10 @@ describe('floorplans API', () => {
 		expect(await importFile(JSON.stringify(file), 'nope')).toMatchObject({
 			success: false,
 			message: expect.stringContaining('matches must map'),
+		})
+		expect(await importFile('x'.repeat(MAX_FILE_BYTES + 1), {})).toEqual({
+			success: false,
+			message: 'File is larger than 55 MB',
 		})
 		// nothing was added by the failed imports
 		const { data } = await api('GET', '')

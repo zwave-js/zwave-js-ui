@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest'
 import { existsSync } from 'node:fs'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import {
 	DEFAULT_LAYERS,
 	FloorPlans,
+	MAX_IMAGE_BYTES,
 	type FloorPlanMap,
 } from '../../api/lib/FloorPlans.ts'
 import type { LocalNode } from '../../api/lib/FloorPlanExchange.ts'
@@ -234,19 +235,56 @@ describe('#FloorPlanExchange', () => {
 	})
 
 	it('exports a missing picture as none', async () => {
+		for (const dark of [true, false]) {
+			const src = await fresh()
+			const map = await src.addMap({ name: 'House' })
+			await src.setMapImage(map.id, { bytes: PNG1 })
+			await src.setMapImage(map.id, { bytes: PNG1, dark: true })
+			const data = await src.load()
+			await rm(picture(src, data.maps[0], dark))
+			const out = await buildExport({
+				data,
+				nodes: [],
+				imagesDir: src.imagesDir,
+			})
+			const bg = out.maps[0].background
+			expect(bg.image === null).toBe(!dark)
+			expect(bg.darkImage === null).toBe(dark)
+			expect(bg[dark ? 'image' : 'darkImage'].type).toBe('image/png')
+		}
+	})
+
+	it('refuses exports an import would refuse, or that lack the nodes', async () => {
 		const src = await fresh()
-		const map = await src.addMap({ name: 'House' })
-		await src.setMapImage(map.id, { bytes: PNG1 })
-		await src.setMapImage(map.id, { bytes: PNG1, dark: true })
+		const map = await src.addMap({ name: 'M' })
 		const data = await src.load()
-		await rm(picture(src, data.maps[0], true))
-		const out = await buildExport({
-			data,
-			nodes: [],
-			imagesDir: src.imagesDir,
-		})
-		expect(out.maps[0].background.image).not.toBeNull()
-		expect(out.maps[0].background.darkImage).toBeNull()
+		const opts = { data, nodes: [], imagesDir: src.imagesDir }
+
+		data.maps = Array.from({ length: 51 }, (_, i) => ({
+			...data.maps[0],
+			id: `m${i}`,
+		}))
+		await expect(buildExport(opts)).rejects.toThrow('at most 50 maps')
+
+		// the driver isn't ready: placed nodes would have no details
+		data.maps = [{ ...map, placements: [{ deviceKey: K(2), x: 1, y: 1 }] }]
+		await expect(buildExport(opts)).rejects.toThrow("Z-Wave isn't ready")
+
+		// pictures that alone are too large
+		const big = Buffer.concat([PNG1, Buffer.alloc(MAX_FILE_BYTES * 0.8)])
+		await mkdir(src.imagesDir, { recursive: true })
+		await writeFile(path.join(src.imagesDir, 'big.png'), big)
+		data.maps = [
+			{
+				...map,
+				background: {
+					image: 'big.png',
+					darkImage: null,
+					imageRect: { x: 0, y: 0, w: 10, h: 10 },
+				},
+			},
+		]
+		await expect(buildExport(opts)).rejects.toThrow('Export fewer maps')
 	})
 
 	it('refuses an export larger than an import may be', async () => {
@@ -360,6 +398,42 @@ describe('#FloorPlanExchange', () => {
 			'unknown background',
 		)
 		bad({ ...minimal, nodes: [{ ref: 'a' }, { ref: 'a' }] }, 'unique')
+		expect(() => parseImport(Buffer.alloc(MAX_FILE_BYTES + 1))).toThrow(
+			'File is larger than 55 MB',
+		)
+		const pictureOf = (bytes: number) => ({
+			imageRect: { x: 0, y: 0, w: 1, h: 1 },
+			image: {
+				data: Buffer.concat([PNG1, Buffer.alloc(bytes)]).toString(
+					'base64',
+				),
+			},
+		})
+		bad(
+			{
+				...minimal,
+				maps: [{ ...map, background: pictureOf(MAX_IMAGE_BYTES) }],
+			},
+			'background picture is larger than 25 MB',
+		)
+		// version 1 maps sharing one picture: each copy is decoded
+		bad(
+			{
+				...minimal,
+				version: 1,
+				backgrounds: [
+					{ ref: 'b1', ...pictureOf(MAX_IMAGE_BYTES - PNG1.length) },
+				],
+				maps: Array.from({ length: 3 }, () => ({
+					...map,
+					background: {
+						ref: 'b1',
+						imageRect: { x: 0, y: 0, w: 1, h: 1 },
+					},
+				})),
+			},
+			'larger than 55 MB in total',
+		)
 		bad(
 			{
 				...minimal,

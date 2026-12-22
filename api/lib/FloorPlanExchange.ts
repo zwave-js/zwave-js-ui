@@ -111,16 +111,11 @@ export interface ParsedImport {
 	nodes: FileNode[]
 }
 
-const TYPES: Record<string, string> = {
-	png: 'image/png',
-	jpg: 'image/jpeg',
-	webp: 'image/webp',
-}
-
 /**
  * A device model ID as Z-Wave JS UI builds it (manufacturerId-productId-
  * productType), or null. A node interviewed without those IDs has
  * "undefined-undefined-undefined", which must not count as a model.
+ * Keep in sync with src/lib/floorPlanMatch.js.
  */
 export function cleanDeviceId(id: unknown): string | null {
 	return typeof id === 'string' && /^\d+-\d+-\d+$/.test(id) ? id : null
@@ -131,7 +126,10 @@ export function deviceKey(homeHex: string, nodeId: number) {
 	return `zwave:${homeHex.replace(/^0x/, '')}:${nodeId}`
 }
 
-/** This network's nodes, or [] while the driver isn't ready */
+/**
+ * This network's nodes, or [] while the driver isn't ready. Virtual nodes
+ * aren't placed. Keep in sync with src/lib/floorPlanMatch.js.
+ */
 export function localNodes(
 	zwave:
 		| {
@@ -147,27 +145,30 @@ export function localNodes(
 						manufacturer?: string
 						firmwareVersion?: string
 						isControllerNode?: boolean
+						virtual?: boolean
 					}
 				>
 		  }
 		| undefined,
 ): LocalNode[] {
 	if (!zwave?.homeHex) return []
-	return [...zwave.nodes.values()].map((n) => ({
-		key: deviceKey(zwave.homeHex, n.id),
-		id: n.id,
-		name: n.name,
-		loc: n.loc,
-		deviceId: cleanDeviceId(n.deviceId) ?? undefined,
-		productLabel: n.productLabel,
-		manufacturer: n.manufacturer,
-		firmwareVersion: n.firmwareVersion,
-		controller: !!n.isControllerNode,
-	}))
+	return [...zwave.nodes.values()]
+		.filter((n) => !n.virtual)
+		.map((n) => ({
+			key: deviceKey(zwave.homeHex, n.id),
+			id: n.id,
+			name: n.name,
+			loc: n.loc,
+			deviceId: cleanDeviceId(n.deviceId) ?? undefined,
+			productLabel: n.productLabel,
+			manufacturer: n.manufacturer,
+			firmwareVersion: n.firmwareVersion,
+			controller: !!n.isControllerNode,
+		}))
 }
 
 const tooLarge = () =>
-	Error(
+	new InputError(
 		`The export would be larger than ${MAX_FILE_MB} MB. Export fewer maps at a time, or use smaller pictures.`,
 	)
 
@@ -200,6 +201,20 @@ export async function buildExport({
 			})
 		: data.maps
 	if (!maps.length) throw new InputError('There are no maps to export')
+	if (maps.length > MAX_MAPS) {
+		throw new InputError(
+			`An export holds at most ${MAX_MAPS} maps. Export fewer maps at a time.`,
+		)
+	}
+	// without the network every node would be exported with no details
+	if (
+		!nodes.length &&
+		maps.some((m) => m.placements.length || m.nodes.exceptions.length)
+	) {
+		throw new InputError(
+			"Z-Wave isn't ready yet, so the nodes can't be described. Try again once it is.",
+		)
+	}
 
 	const byKey = new Map(nodes.map((n) => [n.key, n]))
 	const entries: FileNode[] = []
@@ -238,9 +253,8 @@ export async function buildExport({
 			)
 			return null
 		}
-		const ext = path.extname(file).slice(1).toLowerCase()
 		const out = {
-			type: TYPES[ext] ?? 'application/octet-stream',
+			type: sniffImage(bytes)?.type ?? 'application/octet-stream',
 			data: bytes.toString('base64'),
 		}
 		imageBytes += out.data.length
@@ -377,12 +391,20 @@ export function parseImport(bytes: Buffer): ParsedImport {
 		}
 	})
 
+	// version 1 maps can share one picture, decoded once per map: cap the total
+	let decodedBytes = 0
 	const decode = (img: any, what: string) => {
 		if (img == null) return null
 		if (typeof img.data !== 'string') throw bad(`${what} has no data`)
 		const buf = Buffer.from(img.data, 'base64')
 		if (buf.length > MAX_IMAGE_BYTES) {
 			throw new InputError(`${what} is larger than ${MAX_IMAGE_MB} MB`)
+		}
+		decodedBytes += buf.length
+		if (decodedBytes > MAX_FILE_BYTES) {
+			throw new InputError(
+				`The pictures in this file are larger than ${MAX_FILE_MB} MB in total`,
+			)
 		}
 		if (!sniffImage(buf)) {
 			throw new InputError(`${what} isn't a PNG, JPEG or WebP image`)

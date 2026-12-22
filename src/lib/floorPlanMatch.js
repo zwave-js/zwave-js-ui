@@ -6,13 +6,13 @@ import { deviceKey } from './meshView.js'
 /**
  * A device model ID (manufacturerId-productId-productType), or null. A node
  * interviewed without those IDs has "undefined-undefined-undefined", which
- * must not count as a model.
+ * must not count as a model. Keep in sync with api/lib/FloorPlanExchange.ts.
  */
 export function cleanDeviceId(id) {
 	return typeof id === 'string' && /^\d+-\d+-\d+$/.test(id) ? id : null
 }
 
-/** This network's nodes in the shape matching needs; virtual nodes aren't placed */
+/** This network's nodes in the shape matching needs; virtual nodes aren't placed. Keep in sync with localNodes in api/lib/FloorPlanExchange.ts */
 export function localNodes(nodes, homeHex) {
 	if (!homeHex) return []
 	return nodes
@@ -72,9 +72,10 @@ export function matchScore(entry, node, localHome) {
 /**
  * Propose one local node per file entry, strongest evidence first:
  * { [ref]: { key, confidence, tied? } }. Each local node is proposed at most
- * once. When an entry's best evidence points at more than one node, or a node
- * is the single best for more than one entry, those are left for the user,
- * with `tied` saying how many nodes matched equally well.
+ * once. When an entry's best evidence points at more than one node, it is
+ * left for the user with `tied` saying how many matched equally well; when a
+ * node is the single best for more than one entry, each is left with
+ * `contested: true`.
  */
 export function proposeMatches(entries, nodes, localHome) {
 	const result = Object.fromEntries(
@@ -110,7 +111,9 @@ export function proposeMatches(entries, nodes, localHome) {
 		// entries with ties at this level stay unproposed, with a hint
 		for (const [ref, keys] of best) {
 			doneEntries.add(ref)
-			if (result[ref].key === null) result[ref].tied = keys.length
+			if (result[ref].key !== null) continue
+			if (keys.length > 1) result[ref].tied = keys.length
+			else result[ref].contested = true
 		}
 	}
 	return result

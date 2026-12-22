@@ -255,7 +255,8 @@ export default {
 			const c = this.proposed(e)
 			if (c) return CONFIDENCE[c][0]
 			if (this.matches[e.ref]) return 'Your pick'
-			return e.tied ? `${e.tied} candidates` : 'No match'
+			if (e.tied) return `${e.tied} candidates`
+			return e.contested ? 'Contested' : 'No match'
 		},
 		confidenceColor(e) {
 			const c = this.proposed(e)
@@ -271,8 +272,10 @@ export default {
 			if (c === 'possible') {
 				return 'Same model and location, or the same name'
 			}
-			if (e.tied && !this.matches[e.ref]) {
-				return `${e.tied} nodes match equally well, pick one`
+			if (this.matches[e.ref]) return ''
+			if (e.tied) return `${e.tied} nodes match equally well, pick one`
+			if (e.contested) {
+				return 'Another entry in the file matches the same node, pick one'
 			}
 			return ''
 		},
