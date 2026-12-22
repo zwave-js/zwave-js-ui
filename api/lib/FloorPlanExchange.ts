@@ -306,43 +306,6 @@ export async function buildExport({
 const str = (v: unknown, max = 200) =>
 	typeof v === 'string' && v ? v.slice(0, max) : null
 
-/**
- * Bring a file written by an older version up to the current format.
- * Version 1 kept the pictures in a shared `backgrounds` list that maps
- * referred to; now each map carries its own.
- */
-function migrateFile(file: any) {
-	if (file.version === 1) {
-		const bgs = new Map<unknown, any>(
-			(Array.isArray(file.backgrounds) ? file.backgrounds : []).map(
-				(b: any) => [b?.ref, b],
-			),
-		)
-		const maps = Array.isArray(file.maps)
-			? file.maps.map((m: any) => {
-					if (m?.background == null) return m
-					const bg = bgs.get(m.background.ref)
-					if (!bg) {
-						throw new InputError(
-							'Not a usable floorplan file: a map refers to an unknown background',
-						)
-					}
-					return {
-						...m,
-						background: {
-							imageRect: m.background.imageRect,
-							image: bg.image ?? null,
-							darkImage: bg.imageDark ?? null,
-						},
-					}
-				})
-			: file.maps
-		file = { ...file, version: 2, maps }
-		delete file.backgrounds
-	}
-	return file
-}
-
 /** Parse and validate an uploaded export file. Throws with a plain reason. */
 export function parseImport(bytes: Buffer): ParsedImport {
 	if (bytes.length > MAX_FILE_BYTES) {
@@ -357,16 +320,11 @@ export function parseImport(bytes: Buffer): ParsedImport {
 	const bad = (why: string) =>
 		new InputError(`Not a usable floorplan file: ${why}`)
 	if (file?.format !== FORMAT) throw bad('wrong format')
-	if (
-		!Number.isInteger(file.version) ||
-		file.version < 1 ||
-		file.version > FORMAT_VERSION
-	) {
+	if (file.version !== FORMAT_VERSION) {
 		throw bad(
-			`version ${file.version} isn't supported (this release reads up to ${FORMAT_VERSION})`,
+			`version ${file.version} isn't supported (this release reads version ${FORMAT_VERSION})`,
 		)
 	}
-	file = migrateFile(file)
 
 	if (!Array.isArray(file.nodes) || file.nodes.length > MAX_NODE_LIST) {
 		throw bad('node list is invalid')
@@ -391,20 +349,12 @@ export function parseImport(bytes: Buffer): ParsedImport {
 		}
 	})
 
-	// version 1 maps can share one picture, decoded once per map: cap the total
-	let decodedBytes = 0
 	const decode = (img: any, what: string) => {
 		if (img == null) return null
 		if (typeof img.data !== 'string') throw bad(`${what} has no data`)
 		const buf = Buffer.from(img.data, 'base64')
 		if (buf.length > MAX_IMAGE_BYTES) {
 			throw new InputError(`${what} is larger than ${MAX_IMAGE_MB} MB`)
-		}
-		decodedBytes += buf.length
-		if (decodedBytes > MAX_FILE_BYTES) {
-			throw new InputError(
-				`The pictures in this file are larger than ${MAX_FILE_MB} MB in total`,
-			)
 		}
 		if (!sniffImage(buf)) {
 			throw new InputError(`${what} isn't a PNG, JPEG or WebP image`)

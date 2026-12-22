@@ -303,56 +303,6 @@ describe('#FloorPlanExchange', () => {
 		).rejects.toThrow('Export fewer maps')
 	})
 
-	it('reads version 1 files, which shared backgrounds between maps', () => {
-		const img = { type: 'image/png', data: PNG1.toString('base64') }
-		const parsed = parseImport(
-			json({
-				format: FORMAT,
-				version: 1,
-				backgrounds: [
-					{
-						ref: 'b1',
-						name: 'House',
-						widthPx: 1,
-						heightPx: 1,
-						image: img,
-						imageDark: null,
-					},
-				],
-				maps: [
-					{
-						name: 'Down',
-						widthPx: 10,
-						heightPx: 10,
-						metersPerPixel: null,
-						background: {
-							ref: 'b1',
-							imageRect: { x: 0, y: 0, w: 10, h: 10 },
-						},
-						placements: [{ ref: 'n1', x: 1, y: 2 }],
-					},
-					{
-						name: 'Up',
-						widthPx: 10,
-						heightPx: 10,
-						background: {
-							ref: 'b1',
-							imageRect: { x: 1, y: 1, w: 5, h: 5 },
-						},
-						placements: [],
-					},
-				],
-				nodes: [{ ref: 'n1', name: 'Lamp' }],
-			}),
-		)
-		expect(parsed.maps.map((m) => m.background.imageRect.w)).toEqual([
-			10, 5,
-		])
-		expect(parsed.maps[1].background.image.equals(PNG1)).toBe(true)
-		expect(parsed.maps[1].background.darkImage).toBeNull()
-		expect(parsed.maps[0].placements).toEqual([{ ref: 'n1', x: 1, y: 2 }])
-	})
-
 	it('refuses bad files with a clear reason', () => {
 		expect(parseImport(json(minimal)).maps[0].name).toBe('M')
 		const bad = (obj: unknown, msg: string) =>
@@ -405,15 +355,7 @@ describe('#FloorPlanExchange', () => {
 			{ ...minimal, maps: [{ ...map, background: { imageRect: {} } }] },
 			'imageRect',
 		)
-		bad(
-			{
-				...minimal,
-				version: 1,
-				backgrounds: [],
-				maps: [{ ...map, background: { ref: 'b9', imageRect: {} } }],
-			},
-			'unknown background',
-		)
+		bad({ ...minimal, version: 1 }, "version 1 isn't supported")
 		bad({ ...minimal, nodes: [{ ref: 'a' }, { ref: 'a' }] }, 'unique')
 		expect(() => parseImport(Buffer.alloc(MAX_FILE_BYTES + 1))).toThrow(
 			'File is larger than 55 MB',
@@ -432,24 +374,6 @@ describe('#FloorPlanExchange', () => {
 				maps: [{ ...map, background: pictureOf(MAX_IMAGE_BYTES) }],
 			},
 			'background picture is larger than 25 MB',
-		)
-		// version 1 maps sharing one picture: each copy is decoded
-		bad(
-			{
-				...minimal,
-				version: 1,
-				backgrounds: [
-					{ ref: 'b1', ...pictureOf(MAX_IMAGE_BYTES - PNG1.length) },
-				],
-				maps: Array.from({ length: 3 }, () => ({
-					...map,
-					background: {
-						ref: 'b1',
-						imageRect: { x: 0, y: 0, w: 1, h: 1 },
-					},
-				})),
-			},
-			'larger than 55 MB in total',
 		)
 		bad(
 			{
