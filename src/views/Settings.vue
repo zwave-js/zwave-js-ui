@@ -2999,8 +2999,6 @@ export default {
 						if (restartConfirm?.restart) {
 							try {
 								this.saving = true
-								// the driver sends them again once it's ready
-								useBaseStore().resetNodes()
 								const restartData =
 									await ConfigApis.restartGateway()
 								this.saving = false
