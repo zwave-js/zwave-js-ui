@@ -8,6 +8,7 @@ import ZwaveClient, {
 } from '../../api/lib/ZwaveClient.ts'
 import jsonStore from '../../api/lib/jsonStore.ts'
 import Gateway, { closeWatchers, GatewayType } from '../../api/lib/Gateway.ts'
+import { socketEvents } from '../../api/lib/SocketEvents.ts'
 
 const nextTick = () => new Promise<void>((resolve) => process.nextTick(resolve))
 
@@ -754,6 +755,26 @@ describe('#ZwaveClient', () => {
 		})
 	})
 
+	/** A ready client whose driver knows the given nodes */
+	function createNeighborsClient(
+		nodes: { id: number; neighbors?: number[] }[],
+		controller: Record<string, unknown>,
+	) {
+		const client = createClient()
+		client['_driverReady'] = true
+		client['_nodes'] = new Map(nodes.map((n) => [n.id, n])) as any
+		client['_driver'] = {
+			controller: {
+				nodes: new Map(
+					nodes.map((n) => [n.id, { protocol: Protocols.ZWave }]),
+				),
+				...controller,
+			},
+		} as any
+		client['logNode'] = vi.fn()
+		return client
+	}
+
 	describe('#getNodeNeighbors()', () => {
 		let client: ZwaveClient
 		let getNodeNeighbors: ReturnType<typeof vi.fn>
@@ -762,16 +783,7 @@ describe('#ZwaveClient', () => {
 		beforeEach(() => {
 			getNodeNeighbors = vi.fn().mockResolvedValue([1, 3])
 			node = { id: 2 }
-			client = createClient()
-			client['_driverReady'] = true
-			client['_nodes'] = new Map([[2, node]]) as any
-			client['_driver'] = {
-				controller: {
-					nodes: new Map([[2, { protocol: Protocols.ZWave }]]),
-					getNodeNeighbors,
-				},
-			} as any
-			client['logNode'] = vi.fn()
+			client = createNeighborsClient([node], { getNodeNeighbors })
 			client['emitNodeUpdate'] = vi.fn()
 		})
 
@@ -792,6 +804,68 @@ describe('#ZwaveClient', () => {
 			expect(client['emitNodeUpdate']).toHaveBeenCalledWith(node, {
 				neighbors: [1, 3],
 			})
+		})
+	})
+
+	describe('#refreshNeighbors()', () => {
+		let client: ZwaveClient
+		let toggleRF: ReturnType<typeof vi.fn>
+		let getNodeNeighbors: ReturnType<typeof vi.fn>
+
+		beforeEach(() => {
+			vi.useFakeTimers()
+			toggleRF = vi.fn().mockResolvedValue(true)
+			getNodeNeighbors = vi.fn((id: number) =>
+				Promise.resolve(id === 2 ? [1, 3] : [1, 2]),
+			)
+			client = createNeighborsClient(
+				[{ id: 2 }, { id: 3, neighbors: [1] }],
+				{ getNodeNeighbors, toggleRF },
+			)
+			client['sendToSocket'] = vi.fn()
+		})
+
+		afterEach(() => {
+			vi.useRealTimers()
+		})
+
+		it('reads every node and toggles the radio off and on', async () => {
+			expect(await client.refreshNeighbors()).toEqual({
+				2: [1, 3],
+				3: [1, 2],
+			})
+			expect(toggleRF.mock.calls).toEqual([[false], [true]])
+		})
+
+		it('emits a partial nodeUpdated per node', async () => {
+			await client.refreshNeighbors()
+			expect(vi.mocked(client['sendToSocket']).mock.calls).toEqual([
+				[socketEvents.nodeUpdated, { id: 2, neighbors: [1, 3] }, true],
+				[socketEvents.nodeUpdated, { id: 3, neighbors: [1, 2] }, true],
+			])
+		})
+
+		it('keeps the old neighbors of a node that cannot be read', async () => {
+			getNodeNeighbors.mockImplementation((id: number) =>
+				id === 3
+					? Promise.reject(new Error('read failed'))
+					: Promise.resolve([1, 3]),
+			)
+			expect(await client.refreshNeighbors()).toEqual({
+				2: [1, 3],
+				3: [1],
+			})
+			expect(client['sendToSocket']).toHaveBeenCalledTimes(1)
+		})
+
+		it('turns the radio back on when the refresh fails', async () => {
+			client.getNodeNeighbors = vi
+				.fn()
+				.mockRejectedValue(new Error('refresh failed'))
+			await expect(client.refreshNeighbors()).rejects.toThrow(
+				'refresh failed',
+			)
+			expect(toggleRF).toHaveBeenLastCalledWith(true)
 		})
 	})
 
