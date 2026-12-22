@@ -18,7 +18,7 @@ In the **Map** menu, choose:
 - **Export current map…** to save the map you are looking at
 - **Export selected maps…** to tick the maps to save. Shown when there are two or more maps
 
-The maps are saved to one JSON file, with their pictures and node positions. A file can be up to 55 MB: if an export would be larger, export fewer maps at a time.
+The maps are saved to one JSON file, with their pictures and node positions. A file can be up to 55 MB and 50 maps: if an export would be larger, export fewer maps at a time. Export once Z-Wave is running, so the file can describe your nodes.
 
 ### Import
 
