@@ -2866,7 +2866,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 				toReturn[nodeId] = node.neighbors
 			}
 		} finally {
-			// turn rf back to on
+			// must run even if a read throws, or the radio stays off
 			await controller.toggleRF(true)
 		}
 
