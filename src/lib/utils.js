@@ -34,7 +34,7 @@ export function plural(count, word, many = `${word}s`) {
 	return `${count} ${count === 1 ? word : many}`
 }
 
-/** True when a name shows nothing, e.g. empty, a NUL or a zero-width space */
+/** True when a name is only whitespace, control (Cc) or format (Cf) characters */
 export function isBlankName(name) {
 	return /^[\s\p{Cc}\p{Cf}]*$/u.test(name ?? '')
 }

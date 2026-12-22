@@ -29,7 +29,7 @@ describe('isBlankName', () => {
 describe('nodeName', () => {
 	it('returns the name, falling back to the ID when the name is blank', () => {
 		expect(nodeName({ id: 5, name: 'Kitchen' })).toBe('Kitchen')
-		expect(nodeName({ id: 63, name: '\0' })).toBe('NodeID 63')
+		expect(nodeName({ id: 63 })).toBe('NodeID 63')
 	})
 })
 

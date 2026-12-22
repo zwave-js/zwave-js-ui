@@ -27,16 +27,9 @@ describe('base store', () => {
 		setActivePinia(createPinia())
 	})
 
-	it.each([
-		['a blank name', { name: '\0' }, 'NodeID 5'],
-		[
-			'a blank name and a location',
-			{ name: '\0', loc: 'Kitchen' },
-			'NodeID 5',
-		],
-	])('labels a node with %s', (_, node, label) => {
+	it('labels a blank-named node with its ID, without the location', () => {
 		const store = useBaseStore()
-		store.updateNode({ id: 5, ...node })
-		expect(store.getNode(5)._name).toBe(label)
+		store.updateNode({ id: 5, name: '\0', loc: 'Kitchen' })
+		expect(store.getNode(5)._name).toBe('NodeID 5')
 	})
 })

@@ -726,13 +726,13 @@ export default {
 									node.productLabel ||
 									node.productDescription ||
 									node.product
-								const name =
+								const nameSuffix =
 									!isBlankName(node.name) &&
 									node.name !== `Node ${node.id}`
 										? ` (${node.name})`
 										: ''
 								return {
-									title: `Node ${node.id}${node.manufacturer ? ` - ${node.manufacturer}` : ''}${product ? ` ${product}` : ''}${name}`,
+									title: `Node ${node.id}${node.manufacturer ? ` - ${node.manufacturer}` : ''}${product ? ` ${product}` : ''}${nameSuffix}`,
 									value: node.id,
 								}
 							}),
