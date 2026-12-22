@@ -134,7 +134,7 @@ import { mapState } from 'pinia'
 import useBaseStore from '@/stores/base.js'
 import ConfigApis from '@/apis/ConfigApis.js'
 import InstancesMixin from '@/mixins/InstancesMixin.js'
-import { download } from '@/lib/utils'
+import { download, nodeName } from '@/lib/utils'
 import { localNodes, proposeMatches } from '@/lib/floorPlanMatch.js'
 
 const CONFIDENCE = {
@@ -180,7 +180,7 @@ export default {
 			return [
 				{ title: "Don't import", value: null },
 				...this.local.map((n) => ({
-					title: `${n.name || `NodeID ${n.id}`} (node ${n.id})${n.loc ? ` · ${n.loc}` : ''}`,
+					title: `${nodeName(n)} (node ${n.id})${n.loc ? ` · ${n.loc}` : ''}`,
 					value: n.key,
 				})),
 			]
