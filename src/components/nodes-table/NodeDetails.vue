@@ -495,6 +495,11 @@ import {
 } from '@zwave-js/core'
 import { regionSupportsAutoPowerlevel } from '@server/lib/shared'
 
+// version is optional: the empty Configuration group has no values to read it from
+function groupKey(name, id, version) {
+	return `${name} (${id})` + (version !== undefined ? ` v${version}` : '')
+}
+
 export default {
 	props: {
 		headers: Array,
@@ -570,8 +575,11 @@ export default {
 						continue
 					}
 
-					const className =
-						v.commandClassName + ' v' + v.commandClassVersion
+					const className = groupKey(
+						v.commandClassName,
+						v.commandClass,
+						v.commandClassVersion,
+					)
 					if (!groups[className]) {
 						if (v.commandClassName === 'Configuration') {
 							addConfiguration = false
@@ -583,7 +591,9 @@ export default {
 
 				// add empty confgiguration CC group
 				if (addConfiguration) {
-					groups.Configuration = []
+					groups[
+						groupKey('Configuration', CommandClasses.Configuration)
+					] = []
 				}
 
 				return groups
