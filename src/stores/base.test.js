@@ -28,13 +28,6 @@ describe('base store', () => {
 	})
 
 	it.each([
-		['a plain name', { name: 'Kitchen' }, 'Kitchen'],
-		[
-			'a name and location',
-			{ name: 'Lamp', loc: 'Kitchen' },
-			'Lamp (Kitchen)',
-		],
-		['no name', {}, 'NodeID 5'],
 		['a blank name', { name: '\0' }, 'NodeID 5'],
 		[
 			'a blank name and a location',

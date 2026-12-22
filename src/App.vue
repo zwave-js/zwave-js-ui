@@ -721,10 +721,21 @@ export default {
 							multiple: true,
 							chips: true,
 							autocomplete: true,
-							items: nodes.map((node) => ({
-								title: `Node ${node.id}${node.manufacturer ? ` - ${node.manufacturer}` : ''}${node.productLabel || node.productDescription || node.product ? ` ${node.productLabel || node.productDescription || node.product}` : ''}${!isBlankName(node.name) && node.name !== `Node ${node.id}` ? ` (${node.name})` : ''}`,
-								value: node.id,
-							})),
+							items: nodes.map((node) => {
+								const product =
+									node.productLabel ||
+									node.productDescription ||
+									node.product
+								const name =
+									!isBlankName(node.name) &&
+									node.name !== `Node ${node.id}`
+										? ` (${node.name})`
+										: ''
+								return {
+									title: `Node ${node.id}${node.manufacturer ? ` - ${node.manufacturer}` : ''}${product ? ` ${product}` : ''}${name}`,
+									value: node.id,
+								}
+							}),
 							default: [],
 						},
 					],
