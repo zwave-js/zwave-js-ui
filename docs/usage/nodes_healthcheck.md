@@ -2,7 +2,9 @@
 
 In order to use this feature you need to open **Network Graph** tab, here you can visualize your Z-Wave mesh network and check connectivity issues between nodes and the controller.
 
-Starting from 8.17.0 version Network Graph shows nodes connection based on known routes instead of using neighbors informations as before. This allows to show more accurate connections between nodes. Each node has 3 routes:
+The graph shows known routes by default. If your controller doesn't report routes, enable **Options → Show neighbors**. Gray lines show which nodes list each other as neighbors. A gray line can also appear when only one table has loaded. Use **Refresh neighbors** to read the tables again.
+
+Each node has 3 routes:
 
 - **Priority route**: set by the user, it's the first route the controller tries
 - **Last working route**: the last route that worked for the node
