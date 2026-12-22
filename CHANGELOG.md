@@ -1,5 +1,24 @@
 # Changelog
 
+## [11.28.1](https://github.com/zwave-js/zwave-js-ui/compare/v11.28.0...v11.28.1) (2026-12-19)
+
+### 🐛 Bug Fixes
+
+* guard getNodeNeighbors for unknown nodes and silence the passive refresh ([#4974](https://github.com/zwave-js/zwave-js-ui/issues/4974)) ([7e116a0](https://github.com/zwave-js/zwave-js-ui/commit/7e116a0cf62b6eca923bca8aa6588a2226bda206))
+
+### 🔧 Chores
+
+* add a 31-node mock-server demo fleet ([#4624](https://github.com/zwave-js/zwave-js-ui/issues/4624)) ([b7c17b9](https://github.com/zwave-js/zwave-js-ui/commit/b7c17b9a0c0ecafec395e0613d48f11ad7e59985)), closes [zwave-js/zwave-js#9621](https://github.com/zwave-js/zwave-js/issues/9621) [zwave-js/zwave-js#9621](https://github.com/zwave-js/zwave-js/issues/9621)
+* move agent instructions to AGENTS.md and improve agent setup ([#4972](https://github.com/zwave-js/zwave-js-ui/issues/4972)) ([eca9ff4](https://github.com/zwave-js/zwave-js-ui/commit/eca9ff48060d4b9b1ae08640be7dead90bc59f4d))
+
+### 📚 Documentation
+
+* add a skill that regenerates the docs screenshots ([#4975](https://github.com/zwave-js/zwave-js-ui/issues/4975)) ([c88ac54](https://github.com/zwave-js/zwave-js-ui/commit/c88ac54a16e6452594d67e1e1202c74cc8048b47)), closes [#4974](https://github.com/zwave-js/zwave-js-ui/issues/4974)
+
+### ⚡ Performance Improvements
+
+* skip socket emits that no socket receives ([#4983](https://github.com/zwave-js/zwave-js-ui/issues/4983)) ([5118ec0](https://github.com/zwave-js/zwave-js-ui/commit/5118ec01b62bea6265021f19eb7c226b710d6354))
+
 ## [11.28.0](https://github.com/zwave-js/zwave-js-ui/compare/v11.27.3...v11.28.0) (2026-12-11)
 
 ### ✨ Features

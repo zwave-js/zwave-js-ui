@@ -3,6 +3,7 @@ import { Protocols } from '@zwave-js/core'
 import { ProvisioningEntryStatus } from 'zwave-js'
 import ZwaveClient, { MAX_CACHED_SNIPPETS } from '../../api/lib/ZwaveClient.ts'
 import jsonStore from '../../api/lib/jsonStore.ts'
+import { socketEvents } from '../../api/lib/SocketEvents.ts'
 
 // Tests that only touch `throttledFunctions` skip the real constructor with
 // `createClient()`; tests that need instance-field callbacks run it through
@@ -747,6 +748,26 @@ describe('#ZwaveClient', () => {
 		})
 	})
 
+	/** A ready client whose driver knows the given nodes */
+	function createNeighborsClient(
+		nodes: { id: number; neighbors?: number[] }[],
+		controller: Record<string, unknown>,
+	) {
+		const client = createClient()
+		client['_driverReady'] = true
+		client['_nodes'] = new Map(nodes.map((n) => [n.id, n])) as any
+		client['_driver'] = {
+			controller: {
+				nodes: new Map(
+					nodes.map((n) => [n.id, { protocol: Protocols.ZWave }]),
+				),
+				...controller,
+			},
+		} as any
+		client['logNode'] = vi.fn()
+		return client
+	}
+
 	describe('#getNodeNeighbors()', () => {
 		let client: ZwaveClient
 		let getNodeNeighbors: ReturnType<typeof vi.fn>
@@ -755,16 +776,7 @@ describe('#ZwaveClient', () => {
 		beforeEach(() => {
 			getNodeNeighbors = vi.fn().mockResolvedValue([1, 3])
 			node = { id: 2 }
-			client = createClient()
-			client['_driverReady'] = true
-			client['_nodes'] = new Map([[2, node]]) as any
-			client['_driver'] = {
-				controller: {
-					nodes: new Map([[2, { protocol: Protocols.ZWave }]]),
-					getNodeNeighbors,
-				},
-			} as any
-			client['logNode'] = vi.fn()
+			client = createNeighborsClient([node], { getNodeNeighbors })
 			client['emitNodeUpdate'] = vi.fn()
 		})
 
@@ -785,6 +797,68 @@ describe('#ZwaveClient', () => {
 			expect(client['emitNodeUpdate']).toHaveBeenCalledWith(node, {
 				neighbors: [1, 3],
 			})
+		})
+	})
+
+	describe('#refreshNeighbors()', () => {
+		let client: ZwaveClient
+		let toggleRF: ReturnType<typeof vi.fn>
+		let getNodeNeighbors: ReturnType<typeof vi.fn>
+
+		beforeEach(() => {
+			vi.useFakeTimers()
+			toggleRF = vi.fn().mockResolvedValue(true)
+			getNodeNeighbors = vi.fn((id: number) =>
+				Promise.resolve(id === 2 ? [1, 3] : [1, 2]),
+			)
+			client = createNeighborsClient(
+				[{ id: 2 }, { id: 3, neighbors: [1] }],
+				{ getNodeNeighbors, toggleRF },
+			)
+			client['sendToSocket'] = vi.fn()
+		})
+
+		afterEach(() => {
+			vi.useRealTimers()
+		})
+
+		it('reads every node and toggles the radio off and on', async () => {
+			expect(await client.refreshNeighbors()).toEqual({
+				2: [1, 3],
+				3: [1, 2],
+			})
+			expect(toggleRF.mock.calls).toEqual([[false], [true]])
+		})
+
+		it('emits a partial nodeUpdated per node', async () => {
+			await client.refreshNeighbors()
+			expect(vi.mocked(client['sendToSocket']).mock.calls).toEqual([
+				[socketEvents.nodeUpdated, { id: 2, neighbors: [1, 3] }, true],
+				[socketEvents.nodeUpdated, { id: 3, neighbors: [1, 2] }, true],
+			])
+		})
+
+		it('keeps the old neighbors of a node that cannot be read', async () => {
+			getNodeNeighbors.mockImplementation((id: number) =>
+				id === 3
+					? Promise.reject(new Error('read failed'))
+					: Promise.resolve([1, 3]),
+			)
+			expect(await client.refreshNeighbors()).toEqual({
+				2: [1, 3],
+				3: [1],
+			})
+			expect(client['sendToSocket']).toHaveBeenCalledTimes(1)
+		})
+
+		it('turns the radio back on when the refresh fails', async () => {
+			client.getNodeNeighbors = vi
+				.fn()
+				.mockRejectedValue(new Error('refresh failed'))
+			await expect(client.refreshNeighbors()).rejects.toThrow(
+				'refresh failed',
+			)
+			expect(toggleRF).toHaveBeenLastCalledWith(true)
 		})
 	})
 
@@ -930,6 +1004,200 @@ describe('#ZwaveClient', () => {
 				expect(clearSpy).toHaveBeenCalledWith(previous)
 			},
 		)
+	})
+
+	describe('#socket emits', () => {
+		const nextTick = () =>
+			new Promise<void>((resolve) => process.nextTick(resolve))
+
+		let client: ZwaveClient
+		let to: ReturnType<typeof vi.fn>
+		let except: ReturnType<typeof vi.fn>
+		let emit: ReturnType<typeof vi.fn>
+
+		function joinRooms(rooms: Record<string, string[]>) {
+			client['socket'] = {
+				sockets: {
+					adapter: {
+						rooms: new Map(
+							Object.entries(rooms).map(([r, ids]) => [
+								r,
+								new Set(ids),
+							]),
+						),
+					},
+				},
+				to,
+			} as any
+		}
+
+		const valueId = { id: '2-37-0-currentValue', nodeId: 2 } as any
+
+		beforeEach(() => {
+			emit = vi.fn()
+			except = vi.fn(() => ({ emit }))
+			to = vi.fn(() => ({ emit, except }))
+			client = createClient()
+			client['_driver'] = { controller: { nodes: new Map() } } as any
+			client['_nodeToGroups'] = new Map()
+		})
+
+		it('emits no value update when no socket is in the values channel', async () => {
+			// Put the only socket in the debug channel
+			joinRooms({ debug: ['a'] })
+
+			// Change a value
+			client.emitValueChanged(valueId, {} as any, true)
+			await nextTick()
+
+			// No room gets an emit
+			expect(to).not.toHaveBeenCalled()
+		})
+
+		it('sends a value update to the values channel', async () => {
+			// Put a socket in the values channel
+			joinRooms({ values: ['a'] })
+
+			// Change a value
+			client.emitValueChanged(valueId, {} as any, true)
+			await nextTick()
+
+			// The values channel gets the value update
+			expect(to).toHaveBeenCalledWith('values')
+			expect(emit).toHaveBeenCalledWith('VALUE_UPDATED', valueId)
+		})
+
+		it('sends a value update only to sockets outside the nodes channel when the full node follows', async () => {
+			// Put socket a in both channels and socket b only in the values channel
+			joinRooms({ values: ['a', 'b'], nodes: ['a'] })
+
+			// Change a value that the full node follows
+			client.emitValueChanged(valueId, {} as any, true, true)
+			await nextTick()
+
+			// The value update goes to the values channel minus the nodes channel
+			expect(to).toHaveBeenCalledWith('values')
+			expect(except).toHaveBeenCalledWith('nodes')
+			expect(emit).toHaveBeenCalledWith('VALUE_UPDATED', valueId)
+
+			// Keep only socket a in both channels
+			emit.mockClear()
+			joinRooms({ values: ['a'], nodes: ['a'] })
+
+			// Change the value again
+			client.emitValueChanged(valueId, {} as any, true, true)
+			await nextTick()
+
+			// No value update is emitted
+			expect(emit).not.toHaveBeenCalled()
+		})
+
+		describe('when a node becomes ready', () => {
+			let sent: { event: string; data: any; to: string[] }[]
+			let node: any
+			let targetValue: any
+
+			// Read the rooms when the emit runs, like socket.io does
+			function recipients(room: string, except?: string) {
+				const rooms = client['socket'].sockets.adapter.rooms
+				const excluded = rooms.get(except) ?? new Set()
+				return [...(rooms.get(room) ?? [])].filter(
+					(id) => !excluded.has(id),
+				)
+			}
+
+			function onNodeReady() {
+				client['_onNodeReady']({
+					id: 2,
+					isControllerNode: true,
+					getDefinedValueIDs: () => [{}],
+					supportsCC: () => false,
+					hasDeviceConfigChanged: () => false,
+					commandClasses: {
+						'Schedule Entry Lock': { isSupported: () => false },
+					},
+				} as any)
+			}
+
+			beforeEach(() => {
+				sent = []
+				to.mockImplementation((room: string) => ({
+					emit: (event: string, data: any) =>
+						sent.push({ event, data, to: recipients(room) }),
+					except: (except: string) => ({
+						emit: (event: string, data: any) =>
+							sent.push({
+								event,
+								data,
+								to: recipients(room, except),
+							}),
+					}),
+				}))
+
+				node = { id: 2, values: {} }
+				targetValue = {
+					id: '2-37-0-targetValue',
+					nodeId: 2,
+					writeable: true,
+				}
+				client['_nodes'] = new Map([[2, node]])
+				client['_devices'] = {}
+				client['_addValue'] = vi.fn(() => {
+					node.values['37-0-targetValue'] = targetValue
+					return { valueId: targetValue, updated: false }
+				}) as any
+				for (const stub of [
+					'_dumpNode',
+					'subscribeObservers',
+					'getGroups',
+					'_checkConfigurationTemplates',
+					'zwaveNodeToJSON',
+					'logNode',
+				]) {
+					client[stub] = vi.fn()
+				}
+				client['_supportedAccessControlEndpointIndices'] = () => []
+			})
+
+			it('sends the node only to the nodes channel and its values only to the other sockets', async () => {
+				// Put socket a in both channels and socket b only in the values channel
+				joinRooms({ values: ['a', 'b'], nodes: ['a'] })
+
+				// Mark the node ready
+				onNodeReady()
+				await nextTick()
+
+				// Socket b gets the value and socket a gets the node
+				expect(sent.map(({ event, to }) => ({ event, to }))).toEqual([
+					{ event: 'VALUE_UPDATED', to: ['b'] },
+					{ event: 'NODE_UPDATED', to: ['a'] },
+				])
+
+				// Both updates carry the same value object
+				expect(sent[0].data).toBe(targetValue)
+				expect(sent[1].data.values['37-0-targetValue']).toBe(
+					targetValue,
+				)
+			})
+
+			it('sends only the node to a socket that joins the nodes channel before the emits run', async () => {
+				// Put the socket only in the values channel
+				joinRooms({ values: ['a'] })
+
+				// Mark the node ready and join the nodes channel before the emits run
+				onNodeReady()
+				client['socket'].sockets.adapter.rooms.set(
+					'nodes',
+					new Set(['a']),
+				)
+				await nextTick()
+
+				// The socket gets the node and no value update
+				expect(sent.map(({ event, to }) => ({ event, to }))).toEqual([
+					{ event: 'NODE_UPDATED', to: ['a'] },
+				])
+			})
+		})
 	})
 
 	describe('#driverFunction() cache', () => {
