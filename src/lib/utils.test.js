@@ -8,6 +8,7 @@ import {
 	deviceNameList,
 	hasOverlappingEntry,
 	isBlankName,
+	nodeName,
 	requiredRule,
 	sharedDeviceValues,
 } from './utils.js'
@@ -22,6 +23,15 @@ describe('isBlankName', () => {
 
 	it.each(['Kitchen', '0', ' Lamp\0', '灯'])('is false for %j', (name) => {
 		expect(isBlankName(name)).toBe(false)
+	})
+})
+
+describe('nodeName', () => {
+	it('returns the name, falling back to the ID when the name is invisible', () => {
+		expect(nodeName({ id: 5, name: 'Kitchen' })).toBe('Kitchen')
+		for (const name of [undefined, '', '  ', '\u200b', '\u0007 ']) {
+			expect(nodeName({ id: 63, name })).toBe('NodeID 63')
+		}
 	})
 })
 

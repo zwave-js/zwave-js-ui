@@ -42,6 +42,14 @@ export function isBlankName(name) {
 	return /^[\s\p{C}]*$/u.test(name ?? '')
 }
 
+/**
+ * A node's name for labels, or "NodeID <id>" when it has none. A blank
+ * name counts as none, or the label would be invisible.
+ */
+export function nodeName(node) {
+	return isBlankName(node.name) ? `NodeID ${node.id}` : node.name
+}
+
 export function wait(ms) {
 	return new Promise((r) => setTimeout(r, ms))
 }

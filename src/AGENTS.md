@@ -42,7 +42,7 @@ const result = await this.app.confirm('New entry', '', 'info', {
 			label: 'Nodes',
 			key: 'nodeIds',
 			multiple: true,
-			items: this.physicalNodes.map((n) => ({ title: n.name || `Node ${n.id}`, value: n.id })),
+			items: this.physicalNodes.map((n) => ({ title: nodeName(n), value: n.id })),
 			rules: [(v) => v?.length > 0 || 'Select at least one node'],
 		},
 	],

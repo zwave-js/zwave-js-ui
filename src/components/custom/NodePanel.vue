@@ -46,7 +46,7 @@
 						<span class="align-end">{{ node.manufacturer }}</span>
 					</template>
 				</v-list-item>
-				<v-list-item title="Name" v-if="node.name">
+				<v-list-item title="Name" v-if="!isBlankName(node.name)">
 					<template #append>
 						<span class="align-end">{{ node.name }}</span>
 					</template>
@@ -430,7 +430,7 @@ import { Routes } from '../../router/index.js'
 import InstancesMixin from '../../mixins/InstancesMixin.js'
 import { mapState } from 'pinia'
 import useBaseStore from '../../stores/base.js'
-import { copy, getProtocol } from '../../lib/utils'
+import { copy, getProtocol, isBlankName } from '../../lib/utils'
 
 export default {
 	mixins: [InstancesMixin],
@@ -564,6 +564,7 @@ export default {
 	},
 	methods: {
 		getProtocol,
+		isBlankName,
 		zwaveDataRateToString,
 		async refreshNodeNeighbors() {
 			if (!this.node) return

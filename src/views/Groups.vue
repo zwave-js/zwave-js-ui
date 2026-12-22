@@ -75,7 +75,7 @@
 import { mapState } from 'pinia'
 import useBaseStore from '../stores/base.js'
 import InstancesMixin from '../mixins/InstancesMixin.js'
-import { isBlankName } from '../lib/utils.js'
+import { nodeName } from '../lib/utils.js'
 
 export default {
 	name: 'Groups',
@@ -106,7 +106,7 @@ export default {
 		getNodeNames(nodeIds) {
 			return nodeIds.map((nodeId) => {
 				const node = this.nodes.find((n) => n.id === nodeId)
-				return isBlankName(node?.name) ? `Node ${nodeId}` : node.name
+				return nodeName(node ?? { id: nodeId })
 			})
 		},
 		async refreshGroups() {
@@ -153,9 +153,7 @@ export default {
 						return {
 							title: deviceLabel
 								? `Node ${node.id} - ${deviceLabel}`
-								: isBlankName(node.name)
-									? `Node ${node.id}`
-									: node.name,
+								: nodeName(node),
 							value: node.id,
 						}
 					}),

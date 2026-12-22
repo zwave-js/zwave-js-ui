@@ -11,7 +11,7 @@ import {
 	protocolDataRateToString,
 	rssiToString,
 } from '@zwave-js/core'
-import { isBlankName } from './utils.js'
+import { nodeName } from './utils.js'
 
 export const CONTROLLER_COLOR = '#7e57c2'
 export const DEAD_COLOR = '#8b0000'
@@ -150,14 +150,6 @@ export function toRssi(value) {
 /** "-74 dBm", "No signal detected" etc., as the graph labels its edges */
 export function rssiLabel(rssi) {
 	return rssi == null ? '' : rssiToString(rssi)
-}
-
-/**
- * A node's name for labels, or "NodeID <id>" when it has none. A blank
- * name counts as none, or the label would be invisible.
- */
-export function nodeName(node) {
-	return isBlankName(node.name) ? `NodeID ${node.id}` : node.name
 }
 
 /** The key a floorplan stores a node under: zwave:<home ID in hex>:<node ID> */
