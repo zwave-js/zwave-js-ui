@@ -2959,7 +2959,6 @@ export default {
 			if (result.valid) {
 				try {
 					this.saving = true
-					useBaseStore().resetNodes()
 					const data = await ConfigApis.updateConfig(
 						this.getSettingsJSON(),
 					)

@@ -4,7 +4,7 @@ import {
 	loadColorScheme,
 	prefersColorSchemeDark,
 } from '../lib/colorScheme'
-import { deepEqual } from '../lib/utils'
+import { deepEqual, isBlankName, nodeName } from '../lib/utils'
 import { manager, instances } from '../lib/instanceManager'
 import logger from '../lib/logger'
 
@@ -306,9 +306,9 @@ const useBaseStore = defineStore('base', {
 				n = Object.assign(this.nodes[index], n)
 			}
 
-			n._name = n.name
-				? n.name + (n.loc ? ' (' + n.loc + ')' : '')
-				: 'NodeID_' + n.id
+			// a blank-named node shows only its ID, without the location
+			const hasName = !isBlankName(n.name)
+			n._name = nodeName(n) + (hasName && n.loc ? ` (${n.loc})` : '')
 
 			// make them observable
 			if (!n.statistics) {

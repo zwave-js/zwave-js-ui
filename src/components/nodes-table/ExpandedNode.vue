@@ -391,7 +391,7 @@
 
 <script>
 import { defineAsyncComponent } from 'vue'
-import { jsonToList } from '@/lib/utils'
+import { isBlankName, jsonToList } from '@/lib/utils'
 import { mapActions, mapState } from 'pinia'
 import useBaseStore from '../../stores/base.js'
 import { inboundEvents as socketActions } from '@server/lib/SocketEvents'
@@ -853,7 +853,9 @@ export default {
 						args: args,
 					}
 					const nodeLabel = this.node.virtual
-						? this.node.name || 'Virtual Node'
+						? isBlankName(this.node.name)
+							? 'Virtual Node'
+							: this.node.name
 						: `Node ${this.node.id}`
 					this.socket.emit(socketActions.mqtt, data, (response) => {
 						if (response.success) {

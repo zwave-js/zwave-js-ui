@@ -406,7 +406,7 @@ import { FirmwareUpdateStatus } from '@zwave-js/cc'
 import { SecurityBootstrapFailure, InclusionState } from 'zwave-js'
 import DialogNodesManager from '@/components/dialogs/DialogNodesManager.vue'
 import DialogFirmwareUpdate from '@/components/dialogs/DialogFirmwareUpdate.vue'
-import { uuid } from './lib/utils'
+import { isBlankName, uuid } from './lib/utils'
 import InstancesMixin from './mixins/InstancesMixin.js'
 import Logo from '@/components/Logo.vue'
 
@@ -721,10 +721,21 @@ export default {
 							multiple: true,
 							chips: true,
 							autocomplete: true,
-							items: nodes.map((node) => ({
-								title: `Node ${node.id}${node.manufacturer ? ` - ${node.manufacturer}` : ''}${node.productLabel || node.productDescription || node.product ? ` ${node.productLabel || node.productDescription || node.product}` : ''}${node.name && node.name !== `Node ${node.id}` ? ` (${node.name})` : ''}`,
-								value: node.id,
-							})),
+							items: nodes.map((node) => {
+								const product =
+									node.productLabel ||
+									node.productDescription ||
+									node.product
+								const nameSuffix =
+									!isBlankName(node.name) &&
+									node.name !== `Node ${node.id}`
+										? ` (${node.name})`
+										: ''
+								return {
+									title: `Node ${node.id}${node.manufacturer ? ` - ${node.manufacturer}` : ''}${product ? ` ${product}` : ''}${nameSuffix}`,
+									value: node.id,
+								}
+							}),
 							default: [],
 						},
 					],

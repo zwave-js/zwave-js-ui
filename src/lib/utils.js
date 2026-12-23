@@ -34,6 +34,16 @@ export function plural(count, word, many = `${word}s`) {
 	return `${count} ${count === 1 ? word : many}`
 }
 
+/** True when a name is only whitespace, control (Cc) or format (Cf) characters */
+export function isBlankName(name) {
+	return /^[\s\p{Cc}\p{Cf}]*$/u.test(name ?? '')
+}
+
+/** A node's name, or "NodeID <id>" when the name is blank */
+export function nodeName(node) {
+	return isBlankName(node.name) ? `NodeID ${node.id}` : node.name
+}
+
 export function wait(ms) {
 	return new Promise((r) => setTimeout(r, ms))
 }
