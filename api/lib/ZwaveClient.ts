@@ -965,8 +965,16 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	}
 	private _inclusionState: InclusionState = undefined
 
-	public get driverReady() {
-		return this.driver && this._driverReady && !this.closed
+	/**
+	 * Whether the client is connected to a driver that was ready once.
+	 * The controller of that driver can be unavailable, see `driverReady`
+	 */
+	private get driverConnected(): boolean {
+		return !!this._driver && this._driverReady && !this.closed
+	}
+
+	public get driverReady(): boolean {
+		return this.driverConnected && this._driver.ready
 	}
 
 	public set driverReady(ready) {
@@ -1528,7 +1536,9 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	getStatus() {
 		const status: ZUIClientStatus = {
 			driverReady: this.driverReady,
-			status: this.driverReady && !this.closed,
+			// The health status must stay up while zwave-js updates the controller
+			// firmware or restarts the controller
+			status: this.driverConnected,
 			config: this.cfg,
 		}
 
@@ -5208,7 +5218,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	/**
 	 * Stops learn mode
 	 */
-	stopLearnMode(): Promise<boolean> {
+	async stopLearnMode(): Promise<boolean> {
 		if (this.driverReady) {
 			if (this.commandsTimeout) {
 				clearTimeout(this.commandsTimeout)
@@ -5978,7 +5988,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	/**
 	 * Stop exclusion
 	 */
-	stopExclusion(): Promise<boolean> {
+	async stopExclusion(): Promise<boolean> {
 		if (this.driverReady) {
 			if (this.commandsTimeout) {
 				clearTimeout(this.commandsTimeout)
@@ -5993,7 +6003,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	/**
 	 * Stops inclusion
 	 */
-	stopInclusion(): Promise<boolean> {
+	async stopInclusion(): Promise<boolean> {
 		if (this.driverReady) {
 			if (this.commandsTimeout) {
 				clearTimeout(this.commandsTimeout)
@@ -6858,7 +6868,12 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 
 		logger.log('info', 'Calling api %s with args: %o', apiName, args)
 
-		if (this.driverReady || this.driver?.mode === DriverMode.Bootloader) {
+		// `restart` must work while the controller is unavailable. The other
+		// methods check `driverReady` themselves
+		if (
+			this.driverConnected ||
+			this.driver?.mode === DriverMode.Bootloader
+		) {
 			try {
 				const allowed =
 					typeof this[apiName] === 'function' &&
@@ -9773,7 +9788,11 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 			)
 		}
 
-		this.setPollInterval(valueId, interval)
+		// A poll can run while the controller restarts. The node's `nodeInited`
+		// event starts the polling again
+		if (this.driverReady) {
+			this.setPollInterval(valueId, interval)
+		}
 	}
 
 	/** Loads fake nodes exported from UI */

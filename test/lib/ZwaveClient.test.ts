@@ -235,6 +235,7 @@ describe('#ZwaveClient', () => {
 						options?.getAvailableFirmwareUpdates ??
 						vi.fn().mockResolvedValue([]),
 				},
+				ready: true,
 			} as any
 			return { client, putSpy }
 		}
@@ -702,6 +703,7 @@ describe('#ZwaveClient', () => {
 					getProvisioningEntry: () => undefined,
 					provisionSmartStartNode: provision,
 				},
+				ready: true,
 			} as any
 		})
 
@@ -763,6 +765,7 @@ describe('#ZwaveClient', () => {
 				),
 				...controller,
 			},
+			ready: true,
 		} as any
 		client['logNode'] = vi.fn()
 		return client
@@ -1207,7 +1210,10 @@ describe('#ZwaveClient', () => {
 			client = createClient()
 			client['driverFunctionCache'] = []
 			client['nextSnippetId'] = 0
-			client['_driver'] = { controller: { nodes: new Map() } } as any
+			client['_driver'] = {
+				controller: { nodes: new Map() },
+				ready: true,
+			} as any
 			client['_driverReady'] = true
 		})
 
@@ -1272,6 +1278,152 @@ describe('#ZwaveClient', () => {
 				{ name: 'CACHED_1', content: 'return 2' },
 				{ name: 'CACHED_0', content: 'return 1' },
 			])
+		})
+	})
+
+	describe('#driverReady', () => {
+		let client: ZwaveClient
+		let driver: { ready: boolean }
+
+		beforeEach(() => {
+			driver = { ready: true }
+			client = createClient()
+			client['_driverReady'] = true
+			client['closed'] = false
+			client['_driver'] = driver as any
+		})
+
+		it('is false while the driver reports not ready and true once it reports ready again', () => {
+			// Let the driver tear down its controller
+			driver.ready = false
+			expect(client.driverReady).toBe(false)
+
+			// Let the driver finish the new controller interview
+			driver.ready = true
+			expect(client.driverReady).toBe(true)
+		})
+
+		it('keeps the health status up while the driver reports not ready', () => {
+			driver.ready = false
+
+			expect(client.getStatus()).toMatchObject({
+				driverReady: false,
+				status: true,
+			})
+		})
+
+		it('lets the restart API call through while the driver reports not ready', async () => {
+			const restart = vi.spyOn(client, 'restart').mockResolvedValue()
+			driver.ready = false
+
+			const result = await client.callApi('restart')
+
+			expect(result.success).toBe(true)
+			expect(restart).toHaveBeenCalledTimes(1)
+		})
+
+		it('rejects a stop of the inclusion while the driver reports not ready', async () => {
+			driver.ready = false
+
+			// The inclusion timeout only handles a rejection
+			await expect(client.stopInclusion()).rejects.toThrow()
+		})
+
+		it('schedules no next value poll while the driver reports not ready', async () => {
+			client['pollIntervals'] = {}
+			const pollValue = vi
+				.spyOn(client, 'pollValue')
+				.mockRejectedValue(new Error('The controller is not ready'))
+			const valueId = {
+				nodeId: 2,
+				commandClass: 37,
+				endpoint: 0,
+				property: 'currentValue',
+			}
+
+			// Run a due poll after the driver tore down its controller
+			driver.ready = false
+			await expect(
+				client['_tryPoll'](valueId as any, 10),
+			).resolves.toBeUndefined()
+
+			expect(pollValue).toHaveBeenCalledTimes(1)
+			expect(client['pollIntervals']).toEqual({})
+		})
+	})
+
+	describe('#broadcast node values', () => {
+		let client: ZwaveClient
+		let driver: { ready: boolean; [key: string]: any }
+		let getDefinedValueIDs: ReturnType<typeof vi.fn>
+
+		beforeEach(() => {
+			vi.useFakeTimers({ now: 0 })
+			getDefinedValueIDs = vi.fn(() => [
+				{
+					commandClass: 37,
+					endpoint: 0,
+					property: 'targetValue',
+					ccVersion: 2,
+					metadata: {
+						type: 'boolean',
+						readable: false,
+						writeable: true,
+						label: 'targetValue',
+					},
+				},
+			])
+			client = createClient()
+			client['_nodes'] = new Map()
+			client['_virtualNodes'] = new Map()
+			client['_driverReady'] = true
+			client['closed'] = false
+			driver = {
+				controller: {
+					getBroadcastNode: vi.fn(() => ({ getDefinedValueIDs })),
+					supportsLongRange: false,
+					nodes: new Map(),
+				},
+				ready: true,
+			}
+			client['_driver'] = driver as any
+			client['_createBroadcastNodes']()
+		})
+
+		afterEach(() => {
+			vi.useRealTimers()
+		})
+
+		it('skips a throttled broadcast rebuild that runs after the driver shut down', async () => {
+			// Let the driver shutdown clear its ready flag
+			driver.shutdown = vi.fn(() => {
+				driver.ready = false
+				return Promise.resolve(true)
+			})
+
+			// Shut down while the throttle holds back a rebuild
+			client['_updateBroadcastNodeValues']()
+			await client.shutdownZwaveAPI()
+
+			// Only the initial build read the values
+			vi.advanceTimersByTime(1000)
+			expect(getDefinedValueIDs).toHaveBeenCalledTimes(1)
+		})
+
+		it('skips a throttled broadcast rebuild that runs while an NVM restore restarts the controller', async () => {
+			// Let the NVM restore tear down the controller like its soft reset does
+			driver.controller.restoreNVM = vi.fn(() => {
+				driver.ready = false
+				return Promise.resolve()
+			})
+
+			// Restore while the throttle holds back a rebuild
+			client['_updateBroadcastNodeValues']()
+			await client.restoreNVM(new Uint8Array(1))
+
+			// Only the initial build read the values
+			vi.advanceTimersByTime(1000)
+			expect(getDefinedValueIDs).toHaveBeenCalledTimes(1)
 		})
 	})
 })
