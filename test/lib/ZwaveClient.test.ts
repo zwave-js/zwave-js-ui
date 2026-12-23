@@ -1344,7 +1344,7 @@ describe('#ZwaveClient', () => {
 			})
 		})
 
-		it('keeps the old value objects and emits nothing when a rebuild finds the same values with a new lastUpdate', async () => {
+		it('keeps the old value objects for unchanged values with a new lastUpdate and emits again when a value is added', async () => {
 			// Listen to socket emits and valueChanged events
 			const op = { emit: vi.fn() }
 			client['socket'] = {
@@ -1378,7 +1378,7 @@ describe('#ZwaveClient', () => {
 			expect(op.emit.mock.calls[0][0]).toBe(socketEvents.nodeUpdated)
 		})
 
-		it('emits nothing when a rebuild finds the same values in another order', () => {
+		it('emits nothing for the same values in another order and emits again when a ccVersion changes', () => {
 			// Build the broadcast node with two values
 			definedValueIds = [
 				broadcastValueId('targetValue'),
@@ -1417,8 +1417,10 @@ describe('#ZwaveClient', () => {
 			client['_updateBroadcastNodeValues']()
 			await client.shutdownZwaveAPI()
 
-			// Only the initial build read the values
+			// Let the throttled rebuild run
 			vi.advanceTimersByTime(1000)
+
+			// Only the initial build read the values
 			expect(getDefinedValueIDs).toHaveBeenCalledTimes(1)
 		})
 	})
