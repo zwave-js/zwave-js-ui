@@ -194,11 +194,6 @@ const GROUP_NAME_MAX_LENGTH = 64
 /** Number of recently run driver function snippets kept in memory. */
 export const MAX_CACHED_SNIPPETS = 50
 
-/** Quiet time after the last node change before the broadcast values are rebuilt. */
-export const BROADCAST_REBUILD_DELAY = 2000
-/** Longest time a broadcast value rebuild waits while node changes keep coming. */
-export const BROADCAST_REBUILD_MAX_WAIT = 10000
-
 function sameValuesIgnoringTime(
 	a: Record<string, ZUIValueId>,
 	b: Record<string, ZUIValueId>,
@@ -953,8 +948,6 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	private commandsTimeout: NodeJS.Timeout
 	private healTimeout: NodeJS.Timeout
 	private updatesCheckTimeout: NodeJS.Timeout
-	private broadcastRebuildTimeout: NodeJS.Timeout
-	private broadcastRebuildDeadline: number
 	private firmwareUpdateCheckTimeout: NodeJS.Timeout
 	private pollIntervals: Record<string, NodeJS.Timeout>
 
@@ -1508,12 +1501,6 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 		if (this.firmwareUpdateCheckTimeout) {
 			clearTimeout(this.firmwareUpdateCheckTimeout)
 			this.firmwareUpdateCheckTimeout = null
-		}
-
-		if (this.broadcastRebuildTimeout) {
-			clearTimeout(this.broadcastRebuildTimeout)
-			this.broadcastRebuildTimeout = null
-			this.broadcastRebuildDeadline = null
 		}
 
 		if (this.statelessTimeouts) {
@@ -4671,46 +4658,24 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	 * are write-only (`value: undefined`) since broadcast commands cannot be
 	 * read back.
 	 *
-	 * The rebuild walks the values of every node in the network. It runs once
-	 * `BROADCAST_REBUILD_DELAY` ms after the last call, so a burst of node-ready
-	 * events during startup costs a single rebuild. That also holds when some
-	 * nodes never become ready. Steady calls delay it by
-	 * `BROADCAST_REBUILD_MAX_WAIT` ms at most. `_createBroadcastNodes` runs the
-	 * first one on driver ready.
+	 * Uses leading-edge throttling: the first call after a quiet period runs
+	 * synchronously (so users see broadcast controls immediately on startup),
+	 * while bursts of node-ready / node-added / node-removed events during a
+	 * controller interview are coalesced into a single trailing rebuild.
 	 */
 	private _updateBroadcastNodeValues(): void {
 		if (!this.driverReady) return
 
 		// Keep the cached instances in sync with the driver *synchronously*, so
 		// the write-back path (`getVirtualNode` → `setValue`) never targets a
-		// removed node even before the delayed value rebuild below runs.
+		// removed node even before the throttled value rebuild below runs.
 		this._refreshBroadcastInstances()
 
-		clearTimeout(this.broadcastRebuildTimeout)
-		this.broadcastRebuildDeadline ??=
-			Date.now() + BROADCAST_REBUILD_MAX_WAIT
-		const delay = Math.min(
-			BROADCAST_REBUILD_DELAY,
-			this.broadcastRebuildDeadline - Date.now(),
+		this.throttle(
+			'broadcast_values_rebuild',
+			() => this._doUpdateBroadcastNodeValues(),
+			1000,
 		)
-		this.broadcastRebuildTimeout = setTimeout(
-			() => this.flushBroadcastRebuild(),
-			Math.max(delay, 0),
-		)
-	}
-
-	/**
-	 * Run a pending broadcast value rebuild right away. Returns whether one
-	 * was pending.
-	 */
-	public flushBroadcastRebuild(): boolean {
-		if (!this.broadcastRebuildTimeout) return false
-
-		clearTimeout(this.broadcastRebuildTimeout)
-		this.broadcastRebuildTimeout = null
-		this.broadcastRebuildDeadline = null
-		this._doUpdateBroadcastNodeValues()
-		return true
 	}
 
 	/**
@@ -4833,11 +4798,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 
 			this._refreshBroadcastLRNode()
 
-			// Replace an LR instance that still holds the nodes of a previous controller
-			this._refreshBroadcastInstances()
-
-			// Show the broadcast controls right away, from the cached values
-			this._doUpdateBroadcastNodeValues()
+			this._updateBroadcastNodeValues()
 		} catch (error) {
 			logger.error(`Error creating broadcast nodes: ${error.message}`)
 		}
