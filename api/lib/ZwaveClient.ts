@@ -965,8 +965,8 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	}
 	private _inclusionState: InclusionState = undefined
 
-	public get driverReady() {
-		return this.driver && this._driverReady && !this.closed
+	public get driverReady(): boolean {
+		return !!this._driver?.ready && this._driverReady && !this.closed
 	}
 
 	public set driverReady(ready) {
@@ -1528,7 +1528,9 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	getStatus() {
 		const status: ZUIClientStatus = {
 			driverReady: this.driverReady,
-			status: this.driverReady && !this.closed,
+			// Base the health status on `_driverReady` so it stays up while zwave-js
+			// updates the controller firmware or restarts the controller
+			status: !!this._driver && this._driverReady && !this.closed,
 			config: this.cfg,
 		}
 
@@ -5199,6 +5201,10 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 		if (this.driverReady) {
 			logger.info('Shutting down ZwaveJS driver...')
 			const success = await this._driver.shutdown()
+			if (success) {
+				// zwave-js destroys the driver after a successful shutdown
+				this.driverReady = false
+			}
 			return success
 		} else {
 			throw new DriverNotReadyError()
