@@ -965,8 +965,16 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	}
 	private _inclusionState: InclusionState = undefined
 
+	/**
+	 * Whether the client is connected to a driver that was ready once.
+	 * The controller of that driver can be unavailable, see `driverReady`
+	 */
+	private get driverConnected(): boolean {
+		return !!this._driver && this._driverReady && !this.closed
+	}
+
 	public get driverReady(): boolean {
-		return !!this._driver?.ready && this._driverReady && !this.closed
+		return this.driverConnected && this._driver.ready
 	}
 
 	public set driverReady(ready) {
@@ -1528,9 +1536,9 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	getStatus() {
 		const status: ZUIClientStatus = {
 			driverReady: this.driverReady,
-			// Base the health status on `_driverReady` so it stays up while zwave-js
-			// updates the controller firmware or restarts the controller
-			status: !!this._driver && this._driverReady && !this.closed,
+			// The health status must stay up while zwave-js updates the controller
+			// firmware or restarts the controller
+			status: this.driverConnected,
 			config: this.cfg,
 		}
 
@@ -5201,10 +5209,6 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 		if (this.driverReady) {
 			logger.info('Shutting down ZwaveJS driver...')
 			const success = await this._driver.shutdown()
-			if (success) {
-				// zwave-js destroys the driver after a successful shutdown
-				this.driverReady = false
-			}
 			return success
 		} else {
 			throw new DriverNotReadyError()
@@ -5214,7 +5218,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	/**
 	 * Stops learn mode
 	 */
-	stopLearnMode(): Promise<boolean> {
+	async stopLearnMode(): Promise<boolean> {
 		if (this.driverReady) {
 			if (this.commandsTimeout) {
 				clearTimeout(this.commandsTimeout)
@@ -5984,7 +5988,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	/**
 	 * Stop exclusion
 	 */
-	stopExclusion(): Promise<boolean> {
+	async stopExclusion(): Promise<boolean> {
 		if (this.driverReady) {
 			if (this.commandsTimeout) {
 				clearTimeout(this.commandsTimeout)
@@ -5999,7 +6003,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	/**
 	 * Stops inclusion
 	 */
-	stopInclusion(): Promise<boolean> {
+	async stopInclusion(): Promise<boolean> {
 		if (this.driverReady) {
 			if (this.commandsTimeout) {
 				clearTimeout(this.commandsTimeout)
@@ -6864,7 +6868,12 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 
 		logger.log('info', 'Calling api %s with args: %o', apiName, args)
 
-		if (this.driverReady || this.driver?.mode === DriverMode.Bootloader) {
+		// `restart` must work while the controller is unavailable. The other
+		// methods check `driverReady` themselves
+		if (
+			this.driverConnected ||
+			this.driver?.mode === DriverMode.Bootloader
+		) {
 			try {
 				const allowed =
 					typeof this[apiName] === 'function' &&
