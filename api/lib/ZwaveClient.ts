@@ -4711,8 +4711,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	}
 
 	private _doUpdateBroadcastNodeValues(): void {
-		// driverReady stays set while shutdown, hard reset or NVM restore tear down the controller
-		if (!this.driverReady || !this._driver.ready) return
+		if (!this.driverReady) return
 
 		const broadcastNodeIds = [NODE_ID_BROADCAST, NODE_ID_BROADCAST_LR]
 

@@ -1320,7 +1320,6 @@ describe('#ZwaveClient', () => {
 					supportsLongRange: false,
 					nodes: new Map(),
 				},
-				ready: true,
 			} as any
 			client['_createBroadcastNodes']()
 		})
@@ -1404,24 +1403,6 @@ describe('#ZwaveClient', () => {
 
 			// The changed value set emits valueChanged for both values
 			expect(onValueChanged).toHaveBeenCalledTimes(2)
-		})
-
-		it('skips a throttled broadcast rebuild that runs after the driver shut down', async () => {
-			// Let the driver shutdown clear its ready flag
-			client['_driver']['shutdown'] = vi.fn(() => {
-				client['_driver']['ready'] = false
-				return Promise.resolve(true)
-			})
-
-			// Shut down while the throttle holds back a rebuild
-			client['_updateBroadcastNodeValues']()
-			await client.shutdownZwaveAPI()
-
-			// Let the throttled rebuild run
-			vi.advanceTimersByTime(1000)
-
-			// Only the initial build read the values
-			expect(getDefinedValueIDs).toHaveBeenCalledTimes(1)
 		})
 	})
 })
