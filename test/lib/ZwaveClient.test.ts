@@ -1305,7 +1305,6 @@ describe('#ZwaveClient', () => {
 			// Let the driver tear down its controller
 			client['_driver']['ready'] = false
 
-			// The status reports the driver as not ready and the client as up
 			expect(client.getStatus()).toMatchObject({
 				driverReady: false,
 				status: true,
@@ -1324,9 +1323,30 @@ describe('#ZwaveClient', () => {
 			// Shut down the controller
 			await client.shutdownZwaveAPI()
 
-			// Listeners learn that the driver is gone
 			expect(onDriverStatus.mock.calls).toEqual([[false]])
 			expect(client.getStatus().status).toBe(false)
+		})
+
+		it('ends a value poll without an error while the driver reports not ready', async () => {
+			client['pollIntervals'] = {}
+			const pollValue = vi
+				.spyOn(client, 'pollValue')
+				.mockRejectedValue(new Error('The controller is not ready'))
+			const valueId = {
+				nodeId: 2,
+				commandClass: 37,
+				endpoint: 0,
+				property: 'currentValue',
+			}
+
+			// Run a due poll after the driver tore down its controller
+			client['_driver']['ready'] = false
+			await expect(
+				client['_tryPoll'](valueId as any, 10),
+			).resolves.toBeUndefined()
+
+			expect(pollValue).toHaveBeenCalledTimes(1)
+			expect(client['pollIntervals']).toEqual({})
 		})
 	})
 

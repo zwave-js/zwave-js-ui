@@ -9779,7 +9779,11 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 			)
 		}
 
-		this.setPollInterval(valueId, interval)
+		// A poll can run while the controller restarts. The node's `nodeInited`
+		// event starts the polling again
+		if (this.driverReady) {
+			this.setPollInterval(valueId, interval)
+		}
 	}
 
 	/** Loads fake nodes exported from UI */
