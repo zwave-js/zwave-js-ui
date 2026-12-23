@@ -194,6 +194,21 @@ const GROUP_NAME_MAX_LENGTH = 64
 /** Number of recently run driver function snippets kept in memory. */
 export const MAX_CACHED_SNIPPETS = 50
 
+function sameValuesIgnoringTime(
+	a: Record<string, ZUIValueId>,
+	b: Record<string, ZUIValueId>,
+) {
+	const withoutTime = (value: ZUIValueId) =>
+		JSON.stringify(value, (key, v) =>
+			key === 'lastUpdate' ? undefined : v,
+		)
+	const keys = Object.keys(a)
+	return (
+		keys.length === Object.keys(b).length &&
+		keys.every((k) => b[k] && withoutTime(a[k]) === withoutTime(b[k]))
+	)
+}
+
 /**
  * Lower bound for auto-assigned multicast-group virtual-node IDs. Chosen above
  * the LR address space so they never collide with physical or broadcast nodes.
@@ -4712,6 +4727,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 
 				const definedValueIds = broadcastInstance.getDefinedValueIDs()
 
+				const previousValues = virtualNode.values
 				virtualNode.values = {}
 
 				for (const zwaveValue of definedValueIds) {
@@ -4724,6 +4740,14 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 
 					const vID = this._getValueID(valueId)
 					virtualNode.values[vID] = valueId
+				}
+
+				// Keep the old values and emit nothing when only `lastUpdate` changed
+				if (
+					sameValuesIgnoringTime(previousValues, virtualNode.values)
+				) {
+					virtualNode.values = previousValues
+					continue
 				}
 
 				// Emit valueChanged for each value so the MQTT gateway
