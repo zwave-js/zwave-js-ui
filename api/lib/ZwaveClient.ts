@@ -889,7 +889,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	private socket: SocketServer
 	private closed: boolean
 	private destroyed = false
-	private _driverReady: boolean
+	private _driverConnected: boolean
 	private scenes: ZUIScene[]
 	private groups: Group[]
 	private _configTemplates: ZUIConfigurationTemplate[]
@@ -970,7 +970,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	 * The controller of that driver can be unavailable, see `driverReady`
 	 */
 	private get driverConnected(): boolean {
-		return !!this._driver && this._driverReady && !this.closed
+		return !!this._driver && this._driverConnected && !this.closed
 	}
 
 	public get driverReady(): boolean {
@@ -978,8 +978,8 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	}
 
 	public set driverReady(ready) {
-		if (this._driverReady !== ready) {
-			this._driverReady = ready
+		if (this._driverConnected !== ready) {
+			this._driverConnected = ready
 			this.emit('driverStatus', ready)
 		}
 	}
@@ -1072,7 +1072,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	 */
 	addExtraLogTransport(transport: any, level?: string): void {
 		this._extraLogTransports.push({ transport, level })
-		if (this._driver && this._driverReady) {
+		if (this._driver && this._driverConnected) {
 			const config: any = {
 				transports: [transport],
 			}
@@ -1094,7 +1094,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 		if (idx !== -1) {
 			this._extraLogTransports.splice(idx, 1)
 		}
-		if (this._driver && this._driverReady) {
+		if (this._driver && this._driverConnected) {
 			this._driver.updateLogConfig({
 				transports: [],
 			})

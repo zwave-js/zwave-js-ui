@@ -697,7 +697,7 @@ describe('#ZwaveClient', () => {
 		beforeEach(() => {
 			provision = vi.fn()
 			client = Object.create(ZwaveClient.prototype) as ZwaveClient
-			client['_driverReady'] = true
+			client['_driverConnected'] = true
 			client['_driver'] = {
 				controller: {
 					getProvisioningEntry: () => undefined,
@@ -756,7 +756,7 @@ describe('#ZwaveClient', () => {
 		controller: Record<string, unknown>,
 	) {
 		const client = createClient()
-		client['_driverReady'] = true
+		client['_driverConnected'] = true
 		client['_nodes'] = new Map(nodes.map((n) => [n.id, n])) as any
 		client['_driver'] = {
 			controller: {
@@ -1214,7 +1214,7 @@ describe('#ZwaveClient', () => {
 				controller: { nodes: new Map() },
 				ready: true,
 			} as any
-			client['_driverReady'] = true
+			client['_driverConnected'] = true
 		})
 
 		it('keeps at most MAX_CACHED_SNIPPETS snippets with unique names', async () => {
@@ -1288,7 +1288,7 @@ describe('#ZwaveClient', () => {
 		beforeEach(() => {
 			driver = { ready: true }
 			client = createClient()
-			client['_driverReady'] = true
+			client['_driverConnected'] = true
 			client['closed'] = false
 			client['_driver'] = driver as any
 		})
@@ -1376,7 +1376,7 @@ describe('#ZwaveClient', () => {
 			client = createClient()
 			client['_nodes'] = new Map()
 			client['_virtualNodes'] = new Map()
-			client['_driverReady'] = true
+			client['_driverConnected'] = true
 			client['closed'] = false
 			driver = {
 				controller: {
