@@ -889,7 +889,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	private socket: SocketServer
 	private closed: boolean
 	private destroyed = false
-	private _driverReady: boolean
+	private _driverConnected: boolean
 	private scenes: ZUIScene[]
 	private groups: Group[]
 	private _configTemplates: ZUIConfigurationTemplate[]
@@ -965,15 +965,23 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	}
 	private _inclusionState: InclusionState = undefined
 
-	public get driverReady() {
-		return this.driver && this._driverReady && !this.closed
+	/**
+	 * Whether the client is connected to a driver that was ready once.
+	 * The controller of that driver can be unavailable, see `driverReady`
+	 */
+	private get driverConnected(): boolean {
+		return !!this._driver && this._driverConnected && !this.closed
 	}
 
-	public set driverReady(ready) {
-		if (this._driverReady !== ready) {
-			this._driverReady = ready
-			this.emit('driverStatus', ready)
+	private set driverConnected(connected) {
+		if (this._driverConnected !== connected) {
+			this._driverConnected = connected
+			this.emit('driverStatus', connected)
 		}
+	}
+
+	public get driverReady(): boolean {
+		return this.driverConnected && this._driver.ready
 	}
 
 	public get cntStatus() {
@@ -1031,7 +1039,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 		this._lockNeighborsRefresh = false
 
 		this.closed = false
-		this.driverReady = false
+		this.driverConnected = false
 		this.scenes = jsonStore.get(store.scenes)
 		this.groups = jsonStore.get(store.groups)
 		this._configTemplates = jsonStore.get(store.configurationTemplates)
@@ -1064,7 +1072,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	 */
 	addExtraLogTransport(transport: any, level?: string): void {
 		this._extraLogTransports.push({ transport, level })
-		if (this._driver && this._driverReady) {
+		if (this._driver && this._driverConnected) {
 			const config: any = {
 				transports: [transport],
 			}
@@ -1086,7 +1094,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 		if (idx !== -1) {
 			this._extraLogTransports.splice(idx, 1)
 		}
-		if (this._driver && this._driverReady) {
+		if (this._driver && this._driverConnected) {
 			this._driver.updateLogConfig({
 				transports: [],
 			})
@@ -1461,7 +1469,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	async close(keepListeners = false) {
 		this.status = ZwaveClientStatus.CLOSED
 		this.closed = true
-		this.driverReady = false
+		this.driverConnected = false
 
 		if (this.commandsTimeout) {
 			clearTimeout(this.commandsTimeout)
@@ -1528,7 +1536,9 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	getStatus() {
 		const status: ZUIClientStatus = {
 			driverReady: this.driverReady,
-			status: this.driverReady && !this.closed,
+			// The health status must stay up while zwave-js updates the controller
+			// firmware or restarts the controller
+			status: this.driverConnected,
 			config: this.cfg,
 		}
 
@@ -5208,7 +5218,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	/**
 	 * Stops learn mode
 	 */
-	stopLearnMode(): Promise<boolean> {
+	async stopLearnMode(): Promise<boolean> {
 		if (this.driverReady) {
 			if (this.commandsTimeout) {
 				clearTimeout(this.commandsTimeout)
@@ -5978,7 +5988,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	/**
 	 * Stop exclusion
 	 */
-	stopExclusion(): Promise<boolean> {
+	async stopExclusion(): Promise<boolean> {
 		if (this.driverReady) {
 			if (this.commandsTimeout) {
 				clearTimeout(this.commandsTimeout)
@@ -5993,7 +6003,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	/**
 	 * Stops inclusion
 	 */
-	stopInclusion(): Promise<boolean> {
+	async stopInclusion(): Promise<boolean> {
 		if (this.driverReady) {
 			if (this.commandsTimeout) {
 				clearTimeout(this.commandsTimeout)
@@ -6858,7 +6868,12 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 
 		logger.log('info', 'Calling api %s with args: %o', apiName, args)
 
-		if (this.driverReady || this.driver?.mode === DriverMode.Bootloader) {
+		// `restart` must work while the controller is unavailable. The other
+		// methods check `driverReady` themselves
+		if (
+			this.driverConnected ||
+			this.driver?.mode === DriverMode.Bootloader
+		) {
 			try {
 				const allowed =
 					typeof this[apiName] === 'function' &&
@@ -7122,7 +7137,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 		// driver ready
 		this.status = ZwaveClientStatus.DRIVER_READY
 
-		this.driverReady = true
+		this.driverConnected = true
 
 		this._inclusionState = this.driver.controller.inclusionState
 
@@ -7242,7 +7257,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 
 		if (!skipRestart && error.code === ZWaveErrorCodes.Driver_Failed) {
 			// this cannot be recovered by zwave-js, requires a manual restart
-			this.driverReady = false
+			this.driverConnected = false
 			this.backoffRestart()
 		}
 	}
@@ -9773,7 +9788,11 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 			)
 		}
 
-		this.setPollInterval(valueId, interval)
+		// A poll can run while the controller restarts. The node's `nodeInited`
+		// event starts the polling again
+		if (this.driverReady) {
+			this.setPollInterval(valueId, interval)
+		}
 	}
 
 	/** Loads fake nodes exported from UI */
