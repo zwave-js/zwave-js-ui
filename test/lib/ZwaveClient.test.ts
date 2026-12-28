@@ -1275,14 +1275,13 @@ describe('#ZwaveClient', () => {
 				client.on('event', listener)
 				trigger(client)
 
-				// Only the second report reaches the listener
-				expect(listener).toHaveBeenCalledTimes(1)
-				expect(listener).toHaveBeenCalledWith(
-					'node',
-					eventName,
-					expect.objectContaining({ id: 2, name: 'Sensor' }),
-					...extraArgs,
-				)
+				expect(buildPayload).toHaveBeenCalledTimes(1)
+				const payload = buildPayload.mock.results[0].value
+				expect(listener.mock.calls).toEqual([
+					['node', eventName, payload, ...extraArgs],
+				])
+				// The raw driver node would pass the comparison above
+				expect(listener.mock.calls[0][2]).toBe(payload)
 			},
 		)
 	})

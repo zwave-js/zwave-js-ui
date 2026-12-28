@@ -9613,8 +9613,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	}
 
 	/**
-	 * Emit an `event` with the JSON copy of the node as payload.
-	 * Does nothing when `event` has no listener.
+	 * Emit an `event` with the JSON copy of the node as payload
 	 */
 	private _emitNodeEvent(
 		eventName: string,
