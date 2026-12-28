@@ -79,8 +79,8 @@
     },
     "ghcr.io/github/gh-aw-node": {
       "image": "ghcr.io/github/gh-aw-node",
-      "digest": "sha256:efd4299005eddc1bb54b40ad038540318a348bee4bae2714c495b3f92705b14a",
-      "pinned_image": "ghcr.io/github/gh-aw-node@sha256:efd4299005eddc1bb54b40ad038540318a348bee4bae2714c495b3f92705b14a"
+      "digest": "sha256:630c3b52dbc6d45577d8f6df046559d50678da396e69a0e6caac395f5f1e2703",
+      "pinned_image": "ghcr.io/github/gh-aw-node@sha256:630c3b52dbc6d45577d8f6df046559d50678da396e69a0e6caac395f5f1e2703"
     }
   }
 }
