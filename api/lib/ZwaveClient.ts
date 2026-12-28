@@ -973,15 +973,15 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 		return !!this._driver && this._driverConnected && !this.closed
 	}
 
-	public get driverReady(): boolean {
-		return this.driverConnected && this._driver.ready
+	private set driverConnected(connected) {
+		if (this._driverConnected !== connected) {
+			this._driverConnected = connected
+			this.emit('driverStatus', connected)
+		}
 	}
 
-	public set driverReady(ready) {
-		if (this._driverConnected !== ready) {
-			this._driverConnected = ready
-			this.emit('driverStatus', ready)
-		}
+	public get driverReady(): boolean {
+		return this.driverConnected && this._driver.ready
 	}
 
 	public get cntStatus() {
@@ -1039,7 +1039,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 		this._lockNeighborsRefresh = false
 
 		this.closed = false
-		this.driverReady = false
+		this.driverConnected = false
 		this.scenes = jsonStore.get(store.scenes)
 		this.groups = jsonStore.get(store.groups)
 		this._configTemplates = jsonStore.get(store.configurationTemplates)
@@ -1469,7 +1469,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 	async close(keepListeners = false) {
 		this.status = ZwaveClientStatus.CLOSED
 		this.closed = true
-		this.driverReady = false
+		this.driverConnected = false
 
 		if (this.commandsTimeout) {
 			clearTimeout(this.commandsTimeout)
@@ -7137,7 +7137,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 		// driver ready
 		this.status = ZwaveClientStatus.DRIVER_READY
 
-		this.driverReady = true
+		this.driverConnected = true
 
 		this._inclusionState = this.driver.controller.inclusionState
 
@@ -7257,7 +7257,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 
 		if (!skipRestart && error.code === ZWaveErrorCodes.Driver_Failed) {
 			// this cannot be recovered by zwave-js, requires a manual restart
-			this.driverReady = false
+			this.driverConnected = false
 			this.backoffRestart()
 		}
 	}

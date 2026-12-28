@@ -223,7 +223,7 @@ describe('#ZwaveClient', () => {
 			})
 			client['driverInfo'] = { name: '0x12345678' } as any
 			client['storeNodes'] = {}
-			client['driverReady'] = true
+			client['driverConnected'] = true
 			client['_driver'] = {
 				controller: {
 					ownNodeId: 1,
