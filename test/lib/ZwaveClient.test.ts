@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { Protocols } from '@zwave-js/core'
+import { CommandClasses, Protocols } from '@zwave-js/core'
 import { ProvisioningEntryStatus } from 'zwave-js'
 import ZwaveClient, { MAX_CACHED_SNIPPETS } from '../../api/lib/ZwaveClient.ts'
 import jsonStore from '../../api/lib/jsonStore.ts'
@@ -1201,6 +1201,90 @@ describe('#ZwaveClient', () => {
 				])
 			})
 		})
+	})
+
+	describe('#node events', () => {
+		const zwaveNode = { id: 2, name: 'Sensor' } as any
+		const valueArgs = { commandClass: 37, newValue: true } as any
+		const stats = { commandsRX: 1 } as any
+		const notificationArgs = {
+			label: 'Home Security',
+			eventLabel: 'Motion detection',
+		} as any
+
+		const cases: {
+			eventName: string
+			trigger: (client: ZwaveClient) => void
+			extraArgs: unknown[]
+		}[] = [
+			{
+				eventName: 'node value updated',
+				trigger: (client) =>
+					client['_onNodeValueUpdated'](zwaveNode, valueArgs),
+				extraArgs: [valueArgs],
+			},
+			{
+				eventName: 'statistics updated',
+				trigger: (client) =>
+					client['_onNodeStatisticsUpdated'](zwaveNode, stats),
+				extraArgs: [stats],
+			},
+			{
+				eventName: 'node notification',
+				trigger: (client) =>
+					client['_onNodeNotification'](
+						{ nodeId: 2, tryGetNode: () => zwaveNode } as any,
+						CommandClasses.Notification,
+						notificationArgs,
+					),
+				extraArgs: [CommandClasses.Notification, notificationArgs],
+			},
+		]
+
+		let client: ZwaveClient
+		let buildPayload: ReturnType<typeof vi.spyOn>
+
+		beforeEach(() => {
+			client = createConstructedClient()
+			vi.spyOn(client as any, 'logNode').mockReturnValue(undefined)
+			vi.spyOn(client as any, '_updateValue').mockReturnValue(undefined)
+			buildPayload = vi.spyOn(client as any, 'zwaveNodeToJSON')
+		})
+
+		afterEach(() => {
+			vi.restoreAllMocks()
+		})
+
+		it.each(cases)(
+			'builds no node payload for $eventName while nobody listens',
+			({ trigger }) => {
+				trigger(client)
+
+				expect(buildPayload).not.toHaveBeenCalled()
+			},
+		)
+
+		it.each(cases)(
+			'sends the node payload and driver arguments of $eventName to a listener added at runtime',
+			({ eventName, trigger, extraArgs }) => {
+				// Handle a report before anyone listens
+				trigger(client)
+
+				// Attach a listener like a plugin does at runtime
+				const listener = vi.fn()
+				client.on('event', listener)
+				trigger(client)
+
+				// Only the second report reaches the listener
+				expect(listener).toHaveBeenCalledTimes(1)
+				expect(listener).toHaveBeenCalledWith(
+					'node',
+					eventName,
+					expect.objectContaining({ id: 2, name: 'Sensor' }),
+					...extraArgs,
+				)
+			},
+		)
 	})
 
 	describe('#driverFunction() cache', () => {
