@@ -1426,4 +1426,61 @@ describe('#ZwaveClient', () => {
 			expect(getDefinedValueIDs).toHaveBeenCalledTimes(1)
 		})
 	})
+
+	describe('#background RSSI points', () => {
+		const HOUR = 60 * 60 * 1000
+		let client: ZwaveClient
+		let sendToSocket: ReturnType<typeof vi.fn>
+
+		beforeEach(() => {
+			client = createClient()
+			client['_nodes'] = new Map([[1, { id: 1 } as any]])
+			client['_driver'] = { controller: { ownNodeId: 1 } } as any
+			sendToSocket = vi.fn()
+			client['sendToSocket'] = sendToSocket as any
+		})
+
+		function updateStatistics(timestamp?: number) {
+			client['_onControllerStatisticsUpdated']({
+				messagesTX: 1,
+				messagesRX: 1,
+				backgroundRSSI:
+					timestamp === undefined ? undefined : { timestamp },
+			} as any)
+		}
+
+		function timestamps() {
+			return client.nodes.get(1).bgRSSIPoints?.map((p) => p.timestamp)
+		}
+
+		it('adds one point per measurement when several statistics updates repeat it', () => {
+			for (const timestamp of [1000, 1000, 1000, 31000, 31000]) {
+				updateStatistics(timestamp)
+			}
+
+			expect(timestamps()).toEqual([1000, 31000])
+			// Browsers still need the other statistics of every update
+			expect(sendToSocket).toHaveBeenCalledTimes(5)
+		})
+
+		it('adds no point before the first measurement', () => {
+			updateStatistics()
+
+			expect(timestamps()).toBeUndefined()
+		})
+
+		it('removes every point older than 3 hours when a new measurement arrives', () => {
+			updateStatistics(0)
+			updateStatistics(HOUR)
+			updateStatistics(2 * HOUR)
+
+			// The point from hour 2 is exactly 3 hours old now
+			updateStatistics(5 * HOUR)
+			expect(timestamps()).toEqual([2 * HOUR, 5 * HOUR])
+
+			// Skip measurements for longer than the whole time span
+			updateStatistics(24 * HOUR)
+			expect(timestamps()).toEqual([24 * HOUR])
+		})
+	})
 })
