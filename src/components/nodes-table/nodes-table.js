@@ -261,6 +261,9 @@ export default {
 					label: 'Speed',
 					// the table shows no group header for undefined
 					groupValue: (node) => this.lwrSpeedLabel(node) ?? NO_RATE,
+					// Show the fastest group first
+					groupSort: (nodeA, nodeB) =>
+						this.lwrRate(nodeB) - this.lwrRate(nodeA),
 					customValue: (node) => this.lwrSpeedLabel(node),
 					customSort: (_, nodeA, nodeB) =>
 						this.lwrSpeedSort(nodeA, nodeB),
@@ -459,10 +462,13 @@ export default {
 					: protocolDataRateToString(rate),
 			}
 		},
+		// Sort on the rate enum, the labels would order 100k before 40k
+		lwrRate(node) {
+			return node.statistics?.lwr?.protocolDataRate || 0
+		},
 		lwrSpeedSort(nodeA, nodeB) {
-			// Sort on the rate enum, the labels would order 100k before 40k
-			const rateA = nodeA.statistics?.lwr?.protocolDataRate || 0
-			const rateB = nodeB.statistics?.lwr?.protocolDataRate || 0
+			const rateA = this.lwrRate(nodeA)
+			const rateB = this.lwrRate(nodeB)
 
 			return rateA - rateB
 		},

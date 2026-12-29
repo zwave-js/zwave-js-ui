@@ -202,6 +202,7 @@ export class ManagedItems {
 			typeof propDef.customSort === 'function'
 		) {
 			header.sortRaw = (a, b) => {
+				if (this.usesGroupSort(colName)) return propDef.groupSort(a, b)
 				const sortIng = this.tableOptions.sortBy.find(
 					(s) => s.key === colName,
 				)
@@ -355,6 +356,30 @@ export class ManagedItems {
 		this.tableOptions = Object.assign(this.tableOptions, {
 			groupBy: groupBy,
 		})
+	}
+
+	/**
+	 * Get the `group-by` value for the data table. It adds a sort order for
+	 * groups that are sorted by the `groupSort` function of their column.
+	 */
+	get tableGroupBy() {
+		return this.groupBy.map(({ key }) => ({
+			key,
+			order: this.usesGroupSort(key) ? 'asc' : false,
+		}))
+	}
+
+	/**
+	 * Are the groups of the given property sorted by its `groupSort` function?
+	 * When the table is sorted by the same property, the groups follow that sort.
+	 * @param {String} propName Property name
+	 */
+	usesGroupSort(propName) {
+		return (
+			typeof this.propDefs[propName]?.groupSort === 'function' &&
+			this.isGroupBy(propName) &&
+			!this.tableOptions.sortBy.some((s) => s.key === propName)
+		)
 	}
 
 	/**
