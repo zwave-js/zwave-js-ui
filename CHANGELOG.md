@@ -1,5 +1,23 @@
 # Changelog
 
+## [11.29.0](https://github.com/zwave-js/zwave-js-ui/compare/v11.28.1...v11.29.0) (2026-12-28)
+
+### ✨ Features
+
+* bump zwave-js@15.34.2 ([#4993](https://github.com/zwave-js/zwave-js-ui/issues/4993)) ([f4b1dee](https://github.com/zwave-js/zwave-js-ui/commit/f4b1deec3cac277af7b5a8d16635bf5da6d0f129))
+* export and import floorplans (D) ([#4979](https://github.com/zwave-js/zwave-js-ui/issues/4979)) ([19439b7](https://github.com/zwave-js/zwave-js-ui/commit/19439b702f8119844a864c132b04163b61343ee7)), closes [#4858](https://github.com/zwave-js/zwave-js-ui/issues/4858) [#4860](https://github.com/zwave-js/zwave-js-ui/issues/4860) [#4877](https://github.com/zwave-js/zwave-js-ui/issues/4877) [#4901](https://github.com/zwave-js/zwave-js-ui/issues/4901) [#4929](https://github.com/zwave-js/zwave-js-ui/issues/4929)
+
+### 🐛 Bug Fixes
+
+* **api:** send refreshed neighbors to all clients ([#4980](https://github.com/zwave-js/zwave-js-ui/issues/4980)) ([e3714ff](https://github.com/zwave-js/zwave-js-ui/commit/e3714ff19c405b8bbbc0c0034214a07a26090cd6)), closes [#4860](https://github.com/zwave-js/zwave-js-ui/issues/4860)
+* report the driver as not ready while its controller is torn down ([#4987](https://github.com/zwave-js/zwave-js-ui/issues/4987)) ([6a85323](https://github.com/zwave-js/zwave-js-ui/commit/6a85323c7ab7eb9e3f57d64caee479efd2f2ded8))
+* **ui:** keep nodes on settings save and show IDs for blank names ([#4981](https://github.com/zwave-js/zwave-js-ui/issues/4981)) ([a9616d7](https://github.com/zwave-js/zwave-js-ui/commit/a9616d772f88e2a0d83daff28cca0b66cf2ebc14))
+* **ui:** show the number of supported users in the access control tab ([#4992](https://github.com/zwave-js/zwave-js-ui/issues/4992)) ([4addaf7](https://github.com/zwave-js/zwave-js-ui/commit/4addaf79df28f25db81ff65cbcae99b980f99595)), closes [zwave-js/backlog#25](https://github.com/zwave-js/backlog/issues/25)
+
+### 🔧 Chores
+
+* **deps:** bump proxy-addr to 2.0.8 (GHSA-jqcg-44mw-7w3h) ([#4978](https://github.com/zwave-js/zwave-js-ui/issues/4978)) ([811cde9](https://github.com/zwave-js/zwave-js-ui/commit/811cde9c72d20e7cf353eae42b57de46e05eba2c))
+
 ## [11.28.1](https://github.com/zwave-js/zwave-js-ui/compare/v11.28.0...v11.28.1) (2026-12-19)
 
 ### 🐛 Bug Fixes

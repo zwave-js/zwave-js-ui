@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { Protocols } from '@zwave-js/core'
+import { CommandClasses, Protocols } from '@zwave-js/core'
 import { ProvisioningEntryStatus } from 'zwave-js'
 import ZwaveClient, { MAX_CACHED_SNIPPETS } from '../../api/lib/ZwaveClient.ts'
 import jsonStore from '../../api/lib/jsonStore.ts'
@@ -223,7 +223,7 @@ describe('#ZwaveClient', () => {
 			})
 			client['driverInfo'] = { name: '0x12345678' } as any
 			client['storeNodes'] = {}
-			client['driverReady'] = true
+			client['driverConnected'] = true
 			client['_driver'] = {
 				controller: {
 					ownNodeId: 1,
@@ -235,6 +235,7 @@ describe('#ZwaveClient', () => {
 						options?.getAvailableFirmwareUpdates ??
 						vi.fn().mockResolvedValue([]),
 				},
+				ready: true,
 			} as any
 			return { client, putSpy }
 		}
@@ -696,12 +697,13 @@ describe('#ZwaveClient', () => {
 		beforeEach(() => {
 			provision = vi.fn()
 			client = Object.create(ZwaveClient.prototype) as ZwaveClient
-			client['_driverReady'] = true
+			client['_driverConnected'] = true
 			client['_driver'] = {
 				controller: {
 					getProvisioningEntry: () => undefined,
 					provisionSmartStartNode: provision,
 				},
+				ready: true,
 			} as any
 		})
 
@@ -754,7 +756,7 @@ describe('#ZwaveClient', () => {
 		controller: Record<string, unknown>,
 	) {
 		const client = createClient()
-		client['_driverReady'] = true
+		client['_driverConnected'] = true
 		client['_nodes'] = new Map(nodes.map((n) => [n.id, n])) as any
 		client['_driver'] = {
 			controller: {
@@ -763,6 +765,7 @@ describe('#ZwaveClient', () => {
 				),
 				...controller,
 			},
+			ready: true,
 		} as any
 		client['logNode'] = vi.fn()
 		return client
@@ -1200,6 +1203,89 @@ describe('#ZwaveClient', () => {
 		})
 	})
 
+	describe('#node events', () => {
+		const zwaveNode = { id: 2, name: 'Sensor' } as any
+		const valueArgs = { commandClass: 37, newValue: true } as any
+		const stats = { commandsRX: 1 } as any
+		const notificationArgs = {
+			label: 'Home Security',
+			eventLabel: 'Motion detection',
+		} as any
+
+		const cases: {
+			eventName: string
+			trigger: (client: ZwaveClient) => void
+			extraArgs: unknown[]
+		}[] = [
+			{
+				eventName: 'node value updated',
+				trigger: (client) =>
+					client['_onNodeValueUpdated'](zwaveNode, valueArgs),
+				extraArgs: [valueArgs],
+			},
+			{
+				eventName: 'statistics updated',
+				trigger: (client) =>
+					client['_onNodeStatisticsUpdated'](zwaveNode, stats),
+				extraArgs: [stats],
+			},
+			{
+				eventName: 'node notification',
+				trigger: (client) =>
+					client['_onNodeNotification'](
+						{ nodeId: 2, tryGetNode: () => zwaveNode } as any,
+						CommandClasses.Notification,
+						notificationArgs,
+					),
+				extraArgs: [CommandClasses.Notification, notificationArgs],
+			},
+		]
+
+		let client: ZwaveClient
+		let buildPayload: ReturnType<typeof vi.spyOn>
+
+		beforeEach(() => {
+			client = createConstructedClient()
+			vi.spyOn(client as any, 'logNode').mockReturnValue(undefined)
+			vi.spyOn(client as any, '_updateValue').mockReturnValue(undefined)
+			buildPayload = vi.spyOn(client as any, 'zwaveNodeToJSON')
+		})
+
+		afterEach(() => {
+			vi.restoreAllMocks()
+		})
+
+		it.each(cases)(
+			'builds no node payload for $eventName while nobody listens',
+			({ trigger }) => {
+				trigger(client)
+
+				expect(buildPayload).not.toHaveBeenCalled()
+			},
+		)
+
+		it.each(cases)(
+			'sends the node payload and driver arguments of $eventName to a listener added at runtime',
+			({ eventName, trigger, extraArgs }) => {
+				// Handle a report before anyone listens
+				trigger(client)
+
+				// Attach a listener like a plugin does at runtime
+				const listener = vi.fn()
+				client.on('event', listener)
+				trigger(client)
+
+				expect(buildPayload).toHaveBeenCalledTimes(1)
+				const payload = buildPayload.mock.results[0].value
+				expect(listener.mock.calls).toEqual([
+					['node', eventName, payload, ...extraArgs],
+				])
+				// The raw driver node would pass the comparison above
+				expect(listener.mock.calls[0][2]).toBe(payload)
+			},
+		)
+	})
+
 	describe('#driverFunction() cache', () => {
 		let client: ZwaveClient
 
@@ -1207,8 +1293,11 @@ describe('#ZwaveClient', () => {
 			client = createClient()
 			client['driverFunctionCache'] = []
 			client['nextSnippetId'] = 0
-			client['_driver'] = { controller: { nodes: new Map() } } as any
-			client['_driverReady'] = true
+			client['_driver'] = {
+				controller: { nodes: new Map() },
+				ready: true,
+			} as any
+			client['_driverConnected'] = true
 		})
 
 		it('keeps at most MAX_CACHED_SNIPPETS snippets with unique names', async () => {
@@ -1272,6 +1361,209 @@ describe('#ZwaveClient', () => {
 				{ name: 'CACHED_1', content: 'return 2' },
 				{ name: 'CACHED_0', content: 'return 1' },
 			])
+		})
+	})
+
+	describe('#driverReady', () => {
+		let client: ZwaveClient
+		let driver: { ready: boolean }
+
+		beforeEach(() => {
+			driver = { ready: true }
+			client = createClient()
+			client['_driverConnected'] = true
+			client['closed'] = false
+			client['_driver'] = driver as any
+		})
+
+		it('is false while the driver reports not ready and true once it reports ready again', () => {
+			// Let the driver tear down its controller
+			driver.ready = false
+			expect(client.driverReady).toBe(false)
+
+			// Let the driver finish the new controller interview
+			driver.ready = true
+			expect(client.driverReady).toBe(true)
+		})
+
+		it('keeps the health status up while the driver reports not ready', () => {
+			driver.ready = false
+
+			expect(client.getStatus()).toMatchObject({
+				driverReady: false,
+				status: true,
+			})
+		})
+
+		it('lets the restart API call through while the driver reports not ready', async () => {
+			const restart = vi.spyOn(client, 'restart').mockResolvedValue()
+			driver.ready = false
+
+			const result = await client.callApi('restart')
+
+			expect(result.success).toBe(true)
+			expect(restart).toHaveBeenCalledTimes(1)
+		})
+
+		it('rejects a stop of the inclusion while the driver reports not ready', async () => {
+			driver.ready = false
+
+			// The inclusion timeout only handles a rejection
+			await expect(client.stopInclusion()).rejects.toThrow()
+		})
+
+		it('schedules no next value poll while the driver reports not ready', async () => {
+			client['pollIntervals'] = {}
+			const pollValue = vi
+				.spyOn(client, 'pollValue')
+				.mockRejectedValue(new Error('The controller is not ready'))
+			const valueId = {
+				nodeId: 2,
+				commandClass: 37,
+				endpoint: 0,
+				property: 'currentValue',
+			}
+
+			// Run a due poll after the driver tore down its controller
+			driver.ready = false
+			await expect(
+				client['_tryPoll'](valueId as any, 10),
+			).resolves.toBeUndefined()
+
+			expect(pollValue).toHaveBeenCalledTimes(1)
+			expect(client['pollIntervals']).toEqual({})
+		})
+	})
+
+	describe('#broadcast node values', () => {
+		let client: ZwaveClient
+		let driver: { ready: boolean; [key: string]: any }
+		let getDefinedValueIDs: ReturnType<typeof vi.fn>
+
+		beforeEach(() => {
+			vi.useFakeTimers({ now: 0 })
+			getDefinedValueIDs = vi.fn(() => [
+				{
+					commandClass: 37,
+					endpoint: 0,
+					property: 'targetValue',
+					ccVersion: 2,
+					metadata: {
+						type: 'boolean',
+						readable: false,
+						writeable: true,
+						label: 'targetValue',
+					},
+				},
+			])
+			client = createClient()
+			client['_nodes'] = new Map()
+			client['_virtualNodes'] = new Map()
+			client['_driverConnected'] = true
+			client['closed'] = false
+			driver = {
+				controller: {
+					getBroadcastNode: vi.fn(() => ({ getDefinedValueIDs })),
+					supportsLongRange: false,
+					nodes: new Map(),
+				},
+				ready: true,
+			}
+			client['_driver'] = driver as any
+			client['_createBroadcastNodes']()
+		})
+
+		afterEach(() => {
+			vi.useRealTimers()
+		})
+
+		it('skips a throttled broadcast rebuild that runs after the driver shut down', async () => {
+			// Let the driver shutdown clear its ready flag
+			driver.shutdown = vi.fn(() => {
+				driver.ready = false
+				return Promise.resolve(true)
+			})
+
+			// Shut down while the throttle holds back a rebuild
+			client['_updateBroadcastNodeValues']()
+			await client.shutdownZwaveAPI()
+
+			// Only the initial build read the values
+			vi.advanceTimersByTime(1000)
+			expect(getDefinedValueIDs).toHaveBeenCalledTimes(1)
+		})
+
+		it('skips a throttled broadcast rebuild that runs while an NVM restore restarts the controller', async () => {
+			// Let the NVM restore tear down the controller like its soft reset does
+			driver.controller.restoreNVM = vi.fn(() => {
+				driver.ready = false
+				return Promise.resolve()
+			})
+
+			// Restore while the throttle holds back a rebuild
+			client['_updateBroadcastNodeValues']()
+			await client.restoreNVM(new Uint8Array(1))
+
+			// Only the initial build read the values
+			vi.advanceTimersByTime(1000)
+			expect(getDefinedValueIDs).toHaveBeenCalledTimes(1)
+		})
+	})
+
+	describe('#background RSSI points', () => {
+		const HOUR = 60 * 60 * 1000
+		let client: ZwaveClient
+		let sendToSocket: ReturnType<typeof vi.fn>
+
+		beforeEach(() => {
+			client = createClient()
+			client['_nodes'] = new Map([[1, { id: 1 } as any]])
+			client['_driver'] = { controller: { ownNodeId: 1 } } as any
+			sendToSocket = vi.fn()
+			client['sendToSocket'] = sendToSocket as any
+		})
+
+		function updateStatistics(timestamp?: number) {
+			client['_onControllerStatisticsUpdated']({
+				messagesTX: 1,
+				messagesRX: 1,
+				backgroundRSSI:
+					timestamp === undefined ? undefined : { timestamp },
+			} as any)
+		}
+
+		function timestamps() {
+			return client.nodes.get(1).bgRSSIPoints?.map((p) => p.timestamp)
+		}
+
+		it('adds one point per measurement when several statistics updates repeat it', () => {
+			for (const timestamp of [1000, 1000, 1000, 31000, 31000]) {
+				updateStatistics(timestamp)
+			}
+
+			expect(timestamps()).toEqual([1000, 31000])
+			// Browsers still need the other statistics of every update
+			expect(sendToSocket).toHaveBeenCalledTimes(5)
+		})
+
+		it('adds no point before the first measurement', () => {
+			updateStatistics()
+
+			expect(timestamps()).toBeUndefined()
+		})
+
+		it('removes every point older than 3 hours when a new measurement arrives', () => {
+			updateStatistics(0)
+			updateStatistics(HOUR)
+			updateStatistics(2 * HOUR)
+
+			// The point from hour 2 is exactly 3 hours old now
+			updateStatistics(5 * HOUR)
+			expect(timestamps()).toEqual([2 * HOUR, 5 * HOUR])
+
+			// Skip measurements for longer than the whole time span
+			updateStatistics(24 * HOUR)
+			expect(timestamps()).toEqual([24 * HOUR])
 		})
 	})
 })

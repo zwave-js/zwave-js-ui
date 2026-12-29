@@ -1,4 +1,5 @@
 import { readFileSync, existsSync } from 'node:fs'
+import type { CommandClasses } from '@zwave-js/core'
 import type { PartialZWaveOptions } from 'zwave-js'
 import { driverPresets } from 'zwave-js'
 import { module } from './logger.ts'
@@ -47,6 +48,9 @@ export interface ExternalZwaveSettings {
 	// Features
 	enableSoftReset?: boolean
 	enableStatistics?: boolean
+
+	// Command Classes the driver acts as if it doesn't implement (driver-only, no UI mapping)
+	disableCommandClasses?: CommandClasses[]
 
 	// Z-Wave JS Server settings
 	serverEnabled?: boolean
@@ -163,6 +167,12 @@ export function applyExternalDriverSettings(
 			zwaveOptions.storage.cacheDir = settings.storage.cacheDir
 		if (settings.storage.throttle !== undefined)
 			zwaveOptions.storage.throttle = settings.storage.throttle
+	}
+
+	if (settings.disableCommandClasses !== undefined) {
+		zwaveOptions.features = zwaveOptions.features || {}
+		zwaveOptions.features.disableCommandClasses =
+			settings.disableCommandClasses
 	}
 }
 
