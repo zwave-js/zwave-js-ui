@@ -471,25 +471,25 @@ const useBaseStore = defineStore('base', {
 					}
 				}
 
-				if (node.isControllerNode && data.bgRssi) {
+				// Most statistics updates repeat the last background RSSI measurement
+				if (
+					node.isControllerNode &&
+					data.bgRssi &&
+					data.bgRssi.timestamp !==
+						node.bgRSSIPoints?.at(-1)?.timestamp
+				) {
 					if (!node.bgRSSIPoints) {
 						node.bgRSSIPoints = []
 					}
 					node.bgRSSIPoints.push(data.bgRssi)
 
-					if (node.bgRSSIPoints.length > 360) {
-						const firstPoint = node.bgRSSIPoints[0]
-						const lastPoint =
-							node.bgRSSIPoints[node.bgRSSIPoints.length - 1]
+					const maxTimeSpan = 3 * 60 * 60 * 1000 // 3 hours
 
-						const maxTimeSpan = 3 * 60 * 60 * 1000 // 3 hours
-
-						if (
-							lastPoint.timestamp - firstPoint.timestamp >
-							maxTimeSpan
-						) {
-							node.bgRSSIPoints.shift()
-						}
+					while (
+						data.bgRssi.timestamp - node.bgRSSIPoints[0].timestamp >
+						maxTimeSpan
+					) {
+						node.bgRSSIPoints.shift()
 					}
 				}
 

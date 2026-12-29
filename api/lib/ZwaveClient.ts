@@ -7340,28 +7340,26 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 
 			const bgRssi = stats.backgroundRSSI
 
-			if (bgRssi) {
+			// Most statistics updates repeat the last background RSSI measurement
+			if (
+				bgRssi &&
+				bgRssi.timestamp !==
+					controllerNode.bgRSSIPoints?.at(-1)?.timestamp
+			) {
 				if (!controllerNode.bgRSSIPoints) {
 					controllerNode.bgRSSIPoints = []
 				}
 
 				controllerNode.bgRSSIPoints.push(bgRssi)
 
-				if (controllerNode.bgRSSIPoints.length > 360) {
-					const firstPoint = controllerNode.bgRSSIPoints[0]
-					const lastPoint =
-						controllerNode.bgRSSIPoints[
-							controllerNode.bgRSSIPoints.length - 1
-						]
+				const maxTimeSpan = 3 * 60 * 60 * 1000 // 3 hours
 
-					const maxTimeSpan = 3 * 60 * 60 * 1000 // 3 hours
-
-					if (
-						lastPoint.timestamp - firstPoint.timestamp >
-						maxTimeSpan
-					) {
-						controllerNode.bgRSSIPoints.shift()
-					}
+				while (
+					bgRssi.timestamp -
+						controllerNode.bgRSSIPoints[0].timestamp >
+					maxTimeSpan
+				) {
+					controllerNode.bgRSSIPoints.shift()
 				}
 			}
 
