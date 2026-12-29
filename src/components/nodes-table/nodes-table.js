@@ -102,20 +102,17 @@ export default {
 		columnChoices() {
 			return this.managedNodes ? this.managedNodes.propValues : {}
 		},
-		tableItems() {
-			return this.displayedNodes.map((node) =>
-				this.managedNodes.getTableItem(node),
-			)
-		},
 		// Nodes shown in the table, split between physical and virtual
 		// devices so the two (which have very different characteristics)
 		// are never mixed in the same list. A standard Broadcast virtual
 		// node always exists, so the split is always relevant.
 		displayedNodes() {
 			if (!this.managedNodes) return []
-			return this.managedNodes.filteredItems.filter((node) =>
-				this.nodeView === 'virtual' ? node.virtual : !node.virtual,
-			)
+			return this.managedNodes.filteredItems
+				.filter((node) =>
+					this.nodeView === 'virtual' ? node.virtual : !node.virtual,
+				)
+				.map((node) => this.managedNodes.getTableItem(node))
 		},
 	},
 	data: function () {

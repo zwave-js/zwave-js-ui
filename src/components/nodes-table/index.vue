@@ -3,7 +3,7 @@
 		v-if="managedNodes"
 		v-model="managedNodes.selected"
 		:headers="managedNodes.tableHeaders"
-		:items="tableItems"
+		:items="displayedNodes"
 		v-model:expanded="expanded"
 		@update:options="managedNodes.tableOptions = $event"
 		:items-per-page="managedNodes.tableOptions.itemsPerPage"
