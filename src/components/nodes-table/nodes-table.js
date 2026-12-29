@@ -43,6 +43,34 @@ const RATE_LABELS = {
 
 const NO_RATE = '-'
 
+// `color` is a theme color name or a CSS color
+const MAINS_POWERED = {
+	label: 'Mains-powered',
+	icon: mdiPowerPlug,
+	color: 'success',
+}
+const BATTERY_UNKNOWN = {
+	label: 'Battery level unknown',
+	icon: mdiBatteryUnknown,
+	color: colors.grey.base,
+}
+// The table shows the groups in this order.
+// A battery range contains the levels above its `above` value.
+const POWER_GROUPS = [
+	MAINS_POWERED,
+	{ above: 90, label: '91–100%', icon: mdiBattery, color: 'success' },
+	{ above: 70, label: '71–90%', icon: mdiBattery80, color: 'success' },
+	{ above: 30, label: '31–70%', icon: mdiBattery50, color: 'success' },
+	{ above: 10, label: '11–30%', icon: mdiBattery20, color: 'warning' },
+	{
+		above: -Infinity,
+		label: '0–10%',
+		icon: mdiBatteryAlertVariantOutline,
+		color: 'error',
+	},
+	BATTERY_UNKNOWN,
+]
+
 export default {
 	props: {
 		socket: Object,
@@ -124,13 +152,14 @@ export default {
 				minBatteryLevel: {
 					type: 'number',
 					label: 'Power',
-					customGroupValue: (group) =>
-						group
-							? `Battery level: ${group}%`
-							: 'Mains-powered or battery level unknown',
+					groupValue: (node) => this.powerGroup(node).label,
+					groupSort: (nodeA, nodeB) =>
+						POWER_GROUPS.indexOf(this.powerGroup(nodeA)) -
+						POWER_GROUPS.indexOf(this.powerGroup(nodeB)),
 					customSort: (_, nodeA, nodeB) =>
 						this.powerSort(nodeA, nodeB),
-					customValue: (node) => node.minBatteryLevel, // Note: Not required here but kept as demo for use of customValue()
+					// Search must use the exact battery level
+					customValue: (node) => node.minBatteryLevel,
 					richValue: (node) => this.powerRichValue(node),
 					undefinedPlaceholder: 'Mains', // must match the text of undefined value
 				},
@@ -354,6 +383,13 @@ export default {
 		groupValue(group) {
 			return this.managedNodes.groupValue(group.value)
 		},
+		groupIcon(group) {
+			if (group.key !== 'minBatteryLevel') return undefined
+			const powerGroup = POWER_GROUPS.find(
+				({ label }) => label === group.value,
+			)
+			return powerGroup && this.powerIcon(powerGroup)
+		},
 		richValue(item, propName) {
 			return this.managedNodes.richValue(item, propName)
 		},
@@ -392,42 +428,34 @@ export default {
 				node.status !== 'Asleep'
 			)
 		},
+		powerGroup(node) {
+			if (node.isListening) return MAINS_POWERED
+			const level = node.minBatteryLevel
+			if (level == null) return BATTERY_UNKNOWN
+			return POWER_GROUPS.find(({ above }) => level > above)
+		},
+		powerIcon({ icon, color }) {
+			return {
+				icon,
+				iconStyle: `color: ${this.currentTheme[color] ?? color}`,
+			}
+		},
 		powerRichValue(node) {
-			let level = node.minBatteryLevel
-			let iconStyle = `color: ${this.currentTheme.success}`
-			let icon = ''
+			const level = node.minBatteryLevel
+			const group = this.powerGroup(node)
 			let label = ''
 			let description = ''
-			if (node.isListening) {
-				icon = mdiPowerPlug
+			if (group === MAINS_POWERED) {
 				description = 'mains-powered'
+			} else if (group === BATTERY_UNKNOWN) {
+				description = 'Battery level: unknown'
 			} else {
+				label = `${level}%`
 				description = getBatteryDescription(node)
-				if (level == null) {
-					icon = mdiBatteryUnknown
-					iconStyle = `color: ${colors.grey.base}`
-					description = 'Battery level: unknown'
-				} else {
-					label = `${level}%`
-					if (level <= 10) {
-						icon = mdiBatteryAlertVariantOutline
-						iconStyle = `color: ${this.currentTheme.error}`
-					} else if (level <= 30) {
-						icon = mdiBattery20
-						iconStyle = `color: ${this.currentTheme.warning}`
-					} else if (level <= 70) {
-						icon = mdiBattery50
-					} else if (level <= 90) {
-						icon = mdiBattery80
-					} else {
-						icon = mdiBattery
-					}
-				}
 			}
 			return {
 				align: 'left',
-				icon: icon,
-				iconStyle: iconStyle,
+				...this.powerIcon(group),
 				displayValue: label,
 				displayStyle: '',
 				description: description,
@@ -474,9 +502,9 @@ export default {
 		},
 		powerSort(nodeA, nodeB) {
 			// Special sort for power column
-			let levelA = nodeA.isListening ? 101 : nodeA.minBatteryLevel || 0
+			let levelA = nodeA.isListening ? 101 : (nodeA.minBatteryLevel ?? -1)
 
-			let levelB = nodeB.isListening ? 101 : nodeB.minBatteryLevel || 0
+			let levelB = nodeB.isListening ? 101 : (nodeB.minBatteryLevel ?? -1)
 
 			return levelA - levelB
 		},

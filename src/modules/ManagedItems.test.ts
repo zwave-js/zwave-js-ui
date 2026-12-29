@@ -43,7 +43,7 @@ const testItemHeaders = [
 		title: 'Nested value',
 		type: 'string',
 		groupable: true,
-		value: testPropDefs.nestedValue.customValue,
+		value: expect.any(Function),
 	},
 ]
 function getNewManagedTestItems() {
@@ -85,7 +85,7 @@ describe('ManagedItems', () => {
 			const managedItems = getNewManagedTestItems()
 			managedItems.tableColumns = ['id', 'value']
 			managedItems.reset()
-			expect(managedItems.tableHeaders).to.eql(testItemHeaders)
+			expect(managedItems.tableHeaders).toEqual(testItemHeaders)
 		})
 		it('resets the table items per page', () => {
 			const managedItems = getNewManagedTestItems()
@@ -202,7 +202,14 @@ describe('ManagedItems', () => {
 		})
 		it('returns table headers using given values', () => {
 			const managedItems = getNewManagedTestItems()
-			expect(managedItems.allTableHeaders).to.eql(testItemHeaders)
+			expect(managedItems.allTableHeaders).toEqual(testItemHeaders)
+		})
+		it('returns a header whose value function returns the custom value of an item', () => {
+			const managedItems = getNewManagedTestItems()
+			const header = managedItems.allTableHeaders.find(
+				(h) => h.key === 'nestedValue',
+			)
+			expect(header.value(testItems[0])).toBe('nestedValue1')
 		})
 	})
 	describe('#tableHeaders', () => {
