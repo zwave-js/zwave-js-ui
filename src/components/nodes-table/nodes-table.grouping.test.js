@@ -48,7 +48,7 @@ describe('nodes table groups', () => {
 			'en',
 			{
 				transform: (item) => item.raw,
-				sortRawFunctions: { [key]: headerOf(key).sortRaw },
+				sortRawFunctions: { [key]: headerOf(key)?.sortRaw },
 			},
 		)
 		const { flatItems } = useGroupedItems(
@@ -91,6 +91,29 @@ describe('nodes table groups', () => {
 			expect(groupedIds(nodes, { key: 'id', order: 'desc' })).toEqual(
 				groups([6, 2]),
 			)
+		})
+
+		it('keeps the order of the speed groups when the "Speed" column is hidden', () => {
+			const { tableColumns } = managedNodes
+			const sortBy = { key: 'id', order: 'asc' }
+			const groups = groupedIds(nodes, sortBy)
+			managedNodes.tableColumns = tableColumns.map((column) => ({
+				...column,
+				visible: column.name !== 'lwrSpeed',
+			}))
+			try {
+				expect(groupedIds(nodes, sortBy)).toEqual(groups)
+				const header = headerOf('lwrSpeed')
+				expect(header.headerProps.class).toBe('d-none')
+				expect(header.cellProps.class).toBe('d-none')
+				// Search must not match the hidden value
+				expect(header.value(nodes[1])).toBeUndefined()
+
+				managedNodes.groupBy = []
+				expect(headerOf('lwrSpeed')).toBeUndefined()
+			} finally {
+				managedNodes.tableColumns = tableColumns
+			}
 		})
 
 		it('orders speed groups from none over 9.6k, 40k and 100k to 100k LR when the table is sorted by speed ascending', () => {

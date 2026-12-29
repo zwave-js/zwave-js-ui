@@ -233,12 +233,25 @@ export class ManagedItems {
 	}
 
 	/**
-	 * Get visible table column headers
+	 * Get visible table column headers, plus the header of a hidden column with
+	 * sorted groups
 	 */
 	get tableHeaders() {
 		return this.tableColumns.reduce((tableHeaders, column) => {
 			if (column.visible) {
 				tableHeaders.push(this._getTableHeaderForColumn(column.name))
+			} else if (
+				this.propDefs[column.name]?.groupSort &&
+				this.isGroupBy(column.name)
+			) {
+				// The table can only sort the groups when it gets the header
+				tableHeaders.push({
+					...this._getTableHeaderForColumn(column.name),
+					// Search must not match the hidden values
+					value: () => undefined,
+					headerProps: { class: 'd-none' },
+					cellProps: { class: 'd-none' },
+				})
 			}
 			return tableHeaders
 		}, [])
