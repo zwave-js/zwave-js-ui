@@ -194,6 +194,21 @@ const GROUP_NAME_MAX_LENGTH = 64
 /** Number of recently run driver function snippets kept in memory. */
 export const MAX_CACHED_SNIPPETS = 50
 
+function sameValuesIgnoringTime(
+	a: Record<string, ZUIValueId>,
+	b: Record<string, ZUIValueId>,
+) {
+	const withoutTime = (value: ZUIValueId) =>
+		JSON.stringify(value, (key, v) =>
+			key === 'lastUpdate' ? undefined : v,
+		)
+	const keys = Object.keys(a)
+	return (
+		keys.length === Object.keys(b).length &&
+		keys.every((k) => b[k] && withoutTime(a[k]) === withoutTime(b[k]))
+	)
+}
+
 /**
  * Lower bound for auto-assigned multicast-group virtual-node IDs. Chosen above
  * the LR address space so they never collide with physical or broadcast nodes.
@@ -4722,6 +4737,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 
 				const definedValueIds = broadcastInstance.getDefinedValueIDs()
 
+				const previousValues = virtualNode.values
 				virtualNode.values = {}
 
 				for (const zwaveValue of definedValueIds) {
@@ -4734,6 +4750,14 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 
 					const vID = this._getValueID(valueId)
 					virtualNode.values[vID] = valueId
+				}
+
+				// Keep the old values and emit nothing when only `lastUpdate` changed
+				if (
+					sameValuesIgnoringTime(previousValues, virtualNode.values)
+				) {
+					virtualNode.values = previousValues
+					continue
 				}
 
 				// Emit valueChanged for each value so the MQTT gateway
@@ -7340,28 +7364,26 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 
 			const bgRssi = stats.backgroundRSSI
 
-			if (bgRssi) {
+			// Most statistics updates repeat the last background RSSI measurement
+			if (
+				bgRssi &&
+				bgRssi.timestamp !==
+					controllerNode.bgRSSIPoints?.at(-1)?.timestamp
+			) {
 				if (!controllerNode.bgRSSIPoints) {
 					controllerNode.bgRSSIPoints = []
 				}
 
 				controllerNode.bgRSSIPoints.push(bgRssi)
 
-				if (controllerNode.bgRSSIPoints.length > 360) {
-					const firstPoint = controllerNode.bgRSSIPoints[0]
-					const lastPoint =
-						controllerNode.bgRSSIPoints[
-							controllerNode.bgRSSIPoints.length - 1
-						]
+				const maxTimeSpan = 3 * 60 * 60 * 1000 // 3 hours
 
-					const maxTimeSpan = 3 * 60 * 60 * 1000 // 3 hours
-
-					if (
-						lastPoint.timestamp - firstPoint.timestamp >
-						maxTimeSpan
-					) {
-						controllerNode.bgRSSIPoints.shift()
-					}
+				while (
+					bgRssi.timestamp -
+						controllerNode.bgRSSIPoints[0].timestamp >
+					maxTimeSpan
+				) {
+					controllerNode.bgRSSIPoints.shift()
 				}
 			}
 
@@ -8529,13 +8551,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 			}`,
 		)
 
-		this.emit(
-			'event',
-			EventSource.NODE,
-			'node value updated',
-			this.zwaveNodeToJSON(zwaveNode),
-			args,
-		)
+		this._emitNodeEvent('node value updated', zwaveNode, args)
 	}
 
 	/**
@@ -8672,14 +8688,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 
 		this.emit('notification', node, valueId as ZUIValueId, data)
 
-		this.emit(
-			'event',
-			EventSource.NODE,
-			'node notification',
-			this.zwaveNodeToJSON(zwaveNode),
-			ccId,
-			args,
-		)
+		this._emitNodeEvent('node notification', zwaveNode, ccId, args)
 	}
 
 	private _onNodeStatisticsUpdated(
@@ -8704,13 +8713,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 			})
 		}
 
-		this.emit(
-			'event',
-			EventSource.NODE,
-			'statistics updated',
-			this.zwaveNodeToJSON(zwaveNode),
-			stats,
-		)
+		this._emitNodeEvent('statistics updated', zwaveNode, stats)
 	}
 
 	private _onNodeInfoReceived(zwaveNode: ZWaveNode) {
@@ -9628,6 +9631,26 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 				v.endpoint === zwaveValue.endpoint &&
 				v.propertyKey === zwaveValue.propertyKey &&
 				/target/i.test(v.property.toString()),
+		)
+	}
+
+	/**
+	 * Emit an `event` with the JSON copy of the node as payload
+	 */
+	private _emitNodeEvent(
+		eventName: string,
+		zwaveNode: ZWaveNode,
+		...args: unknown[]
+	) {
+		// Building the payload is too expensive to do for every report
+		if (this.listenerCount('event') === 0) return
+
+		this.emit(
+			'event',
+			EventSource.NODE,
+			eventName,
+			this.zwaveNodeToJSON(zwaveNode),
+			...args,
 		)
 	}
 

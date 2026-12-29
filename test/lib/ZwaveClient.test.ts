@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { Protocols } from '@zwave-js/core'
+import { CommandClasses, Protocols } from '@zwave-js/core'
 import { ProvisioningEntryStatus } from 'zwave-js'
 import ZwaveClient, { MAX_CACHED_SNIPPETS } from '../../api/lib/ZwaveClient.ts'
 import jsonStore from '../../api/lib/jsonStore.ts'
@@ -1203,6 +1203,89 @@ describe('#ZwaveClient', () => {
 		})
 	})
 
+	describe('#node events', () => {
+		const zwaveNode = { id: 2, name: 'Sensor' } as any
+		const valueArgs = { commandClass: 37, newValue: true } as any
+		const stats = { commandsRX: 1 } as any
+		const notificationArgs = {
+			label: 'Home Security',
+			eventLabel: 'Motion detection',
+		} as any
+
+		const cases: {
+			eventName: string
+			trigger: (client: ZwaveClient) => void
+			extraArgs: unknown[]
+		}[] = [
+			{
+				eventName: 'node value updated',
+				trigger: (client) =>
+					client['_onNodeValueUpdated'](zwaveNode, valueArgs),
+				extraArgs: [valueArgs],
+			},
+			{
+				eventName: 'statistics updated',
+				trigger: (client) =>
+					client['_onNodeStatisticsUpdated'](zwaveNode, stats),
+				extraArgs: [stats],
+			},
+			{
+				eventName: 'node notification',
+				trigger: (client) =>
+					client['_onNodeNotification'](
+						{ nodeId: 2, tryGetNode: () => zwaveNode } as any,
+						CommandClasses.Notification,
+						notificationArgs,
+					),
+				extraArgs: [CommandClasses.Notification, notificationArgs],
+			},
+		]
+
+		let client: ZwaveClient
+		let buildPayload: ReturnType<typeof vi.spyOn>
+
+		beforeEach(() => {
+			client = createConstructedClient()
+			vi.spyOn(client as any, 'logNode').mockReturnValue(undefined)
+			vi.spyOn(client as any, '_updateValue').mockReturnValue(undefined)
+			buildPayload = vi.spyOn(client as any, 'zwaveNodeToJSON')
+		})
+
+		afterEach(() => {
+			vi.restoreAllMocks()
+		})
+
+		it.each(cases)(
+			'builds no node payload for $eventName while nobody listens',
+			({ trigger }) => {
+				trigger(client)
+
+				expect(buildPayload).not.toHaveBeenCalled()
+			},
+		)
+
+		it.each(cases)(
+			'sends the node payload and driver arguments of $eventName to a listener added at runtime',
+			({ eventName, trigger, extraArgs }) => {
+				// Handle a report before anyone listens
+				trigger(client)
+
+				// Attach a listener like a plugin does at runtime
+				const listener = vi.fn()
+				client.on('event', listener)
+				trigger(client)
+
+				expect(buildPayload).toHaveBeenCalledTimes(1)
+				const payload = buildPayload.mock.results[0].value
+				expect(listener.mock.calls).toEqual([
+					['node', eventName, payload, ...extraArgs],
+				])
+				// The raw driver node would pass the comparison above
+				expect(listener.mock.calls[0][2]).toBe(payload)
+			},
+		)
+	})
+
 	describe('#driverFunction() cache', () => {
 		let client: ZwaveClient
 
@@ -1424,6 +1507,63 @@ describe('#ZwaveClient', () => {
 			// Only the initial build read the values
 			vi.advanceTimersByTime(1000)
 			expect(getDefinedValueIDs).toHaveBeenCalledTimes(1)
+		})
+	})
+
+	describe('#background RSSI points', () => {
+		const HOUR = 60 * 60 * 1000
+		let client: ZwaveClient
+		let sendToSocket: ReturnType<typeof vi.fn>
+
+		beforeEach(() => {
+			client = createClient()
+			client['_nodes'] = new Map([[1, { id: 1 } as any]])
+			client['_driver'] = { controller: { ownNodeId: 1 } } as any
+			sendToSocket = vi.fn()
+			client['sendToSocket'] = sendToSocket as any
+		})
+
+		function updateStatistics(timestamp?: number) {
+			client['_onControllerStatisticsUpdated']({
+				messagesTX: 1,
+				messagesRX: 1,
+				backgroundRSSI:
+					timestamp === undefined ? undefined : { timestamp },
+			} as any)
+		}
+
+		function timestamps() {
+			return client.nodes.get(1).bgRSSIPoints?.map((p) => p.timestamp)
+		}
+
+		it('adds one point per measurement when several statistics updates repeat it', () => {
+			for (const timestamp of [1000, 1000, 1000, 31000, 31000]) {
+				updateStatistics(timestamp)
+			}
+
+			expect(timestamps()).toEqual([1000, 31000])
+			// Browsers still need the other statistics of every update
+			expect(sendToSocket).toHaveBeenCalledTimes(5)
+		})
+
+		it('adds no point before the first measurement', () => {
+			updateStatistics()
+
+			expect(timestamps()).toBeUndefined()
+		})
+
+		it('removes every point older than 3 hours when a new measurement arrives', () => {
+			updateStatistics(0)
+			updateStatistics(HOUR)
+			updateStatistics(2 * HOUR)
+
+			// The point from hour 2 is exactly 3 hours old now
+			updateStatistics(5 * HOUR)
+			expect(timestamps()).toEqual([2 * HOUR, 5 * HOUR])
+
+			// Skip measurements for longer than the whole time span
+			updateStatistics(24 * HOUR)
+			expect(timestamps()).toEqual([24 * HOUR])
 		})
 	})
 })
