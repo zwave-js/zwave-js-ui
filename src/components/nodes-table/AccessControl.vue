@@ -15,9 +15,7 @@
 				<v-tab value="users">
 					Users
 					<span class="ml-1 text-medium-emphasis">
-						({{
-							currentEndpoint ? currentEndpoint.users.length : 0
-						}})
+						({{ userCountLabel }})
 					</span>
 				</v-tab>
 				<v-tab value="activity">Activity</v-tab>
@@ -1063,6 +1061,11 @@ export default {
 				'busy',
 				'aborted',
 			].includes(this.learnDialog.state)
+		},
+		userCountLabel() {
+			if (!this.currentEndpoint) return 0
+			const { users, capabilities } = this.currentEndpoint
+			return `${users.length} of ${capabilities.maxUsers}`
 		},
 		canAddUser() {
 			return (
