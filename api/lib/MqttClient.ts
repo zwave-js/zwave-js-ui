@@ -5,8 +5,9 @@ import type {
 	IClientOptions,
 	IClientPublishOptions,
 	IClientSubscribeOptions,
+	IConnackPacket,
 } from 'mqtt'
-import { connect } from 'mqtt'
+import { connect, ErrorWithSubackPacket } from 'mqtt'
 import {
 	allSettled,
 	parseJSON,
@@ -59,12 +60,14 @@ export interface MqttClientEventCallbacks {
 
 export type MqttClientEvents = Extract<keyof MqttClientEventCallbacks, string>
 
+type SubscribeOptions = IClientSubscribeOptions & { addPrefix: boolean }
+
 class MqttClient extends TypedEventEmitter<MqttClientEventCallbacks> {
 	private config: MqttConfig
-	private toSubscribe: Map<
-		string,
-		IClientSubscribeOptions & { addPrefix: boolean }
-	>
+	private hassDiscovery: boolean
+	private toSubscribe: Map<string, SubscribeOptions>
+	// every requested topic and whether the broker granted it
+	private topics: Map<string, { options: SubscribeOptions; granted: boolean }>
 	private _clientID: string
 	private client: Client
 	private error?: string
@@ -95,8 +98,9 @@ class MqttClient extends TypedEventEmitter<MqttClientEventCallbacks> {
 	/**
 	 * The constructor
 	 */
-	constructor(config: MqttConfig) {
+	constructor(config: MqttConfig, hassDiscovery: boolean) {
 		super()
+		this.hassDiscovery = hassDiscovery
 		this._init(config).catch((e) => {
 			logger.error('Error while initializing MQTT Client', e)
 		})
@@ -234,7 +238,7 @@ class MqttClient extends TypedEventEmitter<MqttClientEventCallbacks> {
 	 */
 	subscribe(
 		topic: string,
-		options: IClientSubscribeOptions & { addPrefix: boolean } = {
+		options: SubscribeOptions = {
 			qos: 1,
 			addPrefix: true,
 		},
@@ -249,6 +253,7 @@ class MqttClient extends TypedEventEmitter<MqttClientEventCallbacks> {
 				: topic
 
 			options.addPrefix = false // in case of retry, don't add again the prefix
+			this.topics.set(topic, { options, granted: false })
 
 			if (this.client && this.client.connected) {
 				logger.log(
@@ -256,22 +261,25 @@ class MqttClient extends TypedEventEmitter<MqttClientEventCallbacks> {
 					`Subscribing to ${topic} with options %o`,
 					subOptions,
 				)
-				this.client.subscribe(topic, subOptions, (err, granted) => {
-					if (err) {
+				this.client.subscribe(topic, subOptions, (err) => {
+					if (
+						err instanceof ErrorWithSubackPacket &&
+						// packet is undefined when the connection closed before the SUBACK
+						err.packet
+					) {
+						logger.error(
+							`Error subscribing to ${topic}, client doesn't have permission to subscribe to it. Not retrying until the next connect`,
+						)
+						this.toSubscribe.delete(topic)
+						reject(err)
+					} else if (err) {
 						logger.error(`Error subscribing to ${topic}`, err)
 						this.toSubscribe.set(topic, options)
 						reject(err)
 					} else {
-						for (const res of granted) {
-							if (res.qos === 128) {
-								logger.error(
-									`Error subscribing to ${topic}, client doesn't have permission to subscribe to it`,
-								)
-							} else {
-								logger.info(`Subscribed to ${topic}`)
-							}
-							this.toSubscribe.delete(topic)
-						}
+						logger.info(`Subscribed to ${topic}`)
+						this.toSubscribe.delete(topic)
+						this.topics.set(topic, { options, granted: true })
 						resolve()
 					}
 				})
@@ -357,6 +365,7 @@ class MqttClient extends TypedEventEmitter<MqttClientEventCallbacks> {
 	private async _init(config: MqttConfig) {
 		this.config = config
 		this.toSubscribe = new Map()
+		this.topics = new Map()
 
 		if (!config || config.disabled) {
 			logger.info('MQTT is disabled')
@@ -376,6 +385,8 @@ class MqttClient extends TypedEventEmitter<MqttClientEventCallbacks> {
 			clientId: this._clientID,
 			reconnectPeriod: config.reconnectPeriod,
 			clean: config.clean,
+			// mqtt.js ignores denials when it resubscribes, _onConnect() does it instead
+			resubscribe: false,
 			rejectUnauthorized: !config.allowSelfsigned,
 			will: {
 				topic: this.getStatusTopic(),
@@ -437,33 +448,30 @@ class MqttClient extends TypedEventEmitter<MqttClientEventCallbacks> {
 	/**
 	 * Function called when MQTT client connects
 	 */
-	private async _onConnect() {
+	private async _onConnect(connack: IConnackPacket) {
 		logger.info('MQTT client connected')
 		this.emit('connect')
 
-		const subscribePromises: Promise<void>[] = []
-
-		subscribePromises.push(
-			this.subscribe(MqttClient.HASS_WILL, { addPrefix: false, qos: 1 }),
+		const builtinTopics = MqttClient.ACTIONS.map((action) =>
+			this.getClientTopic(`${action}/#`),
 		)
 
-		// subscribe to actions
-		for (let i = 0; i < MqttClient.ACTIONS.length; i++) {
-			subscribePromises.push(
-				this.subscribe(
-					[
-						this.config.prefix,
-						MqttClient.CLIENTS_PREFIX,
-						this._clientID,
-						MqttClient.ACTIONS[i],
-						'#',
-					].join('/'),
-					{ addPrefix: false, qos: 1 },
-				),
-			)
+		if (this.hassDiscovery) {
+			builtinTopics.push(MqttClient.HASS_WILL)
 		}
 
-		await allSettled(subscribePromises)
+		for (const topic of builtinTopics) {
+			if (!this.topics.has(topic)) {
+				this.toSubscribe.set(topic, { addPrefix: false, qos: 1 })
+			}
+		}
+
+		for (const [topic, { options, granted }] of this.topics) {
+			// the broker still has the granted ones when it resumes the session
+			if (!granted || !connack.sessionPresent) {
+				this.toSubscribe.set(topic, options)
+			}
+		}
 
 		await this._retrySubscribe()
 
@@ -594,17 +602,17 @@ class MqttClient extends TypedEventEmitter<MqttClientEventCallbacks> {
 		logger.debug('Retry to subscribe to topics...')
 		const subscribePromises: Promise<void>[] = []
 
-		const topics = this.toSubscribe.keys()
-
-		for (const t of topics) {
-			subscribePromises.push(this.subscribe(t, this.toSubscribe.get(t)))
-		}
-
+		// swap first: when disconnected, subscribe() queues the topic again synchronously
+		const queued = this.toSubscribe
 		this.toSubscribe = new Map()
+
+		for (const [topic, options] of queued) {
+			subscribePromises.push(this.subscribe(topic, options))
+		}
 
 		await allSettled(subscribePromises)
 
-		if (this.toSubscribe.size > 0) {
+		if (this.toSubscribe.size > 0 && !this.closed) {
 			this.retrySubTimeout = setTimeout(
 				this._retrySubscribe.bind(this),
 				5000,

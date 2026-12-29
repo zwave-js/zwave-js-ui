@@ -445,7 +445,7 @@ async function startGateway(settings: Settings) {
 	}
 
 	if (settings.mqtt) {
-		mqtt = new MqttClient(settings.mqtt)
+		mqtt = new MqttClient(settings.mqtt, settings.gateway?.hassDiscovery)
 	}
 
 	if (settings.zwave) {
