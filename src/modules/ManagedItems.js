@@ -19,6 +19,9 @@ export class ManagedItems {
 		this.storePrefix = storePrefix || ''
 		this.propDefs = propDefs
 		this.items = items
+		// The table tracks selected and expanded rows by object, so each item
+		// must keep the same table item. The WeakMap frees a table item together
+		// with its item.
 		this._tableItems = markRaw(new WeakMap())
 		this.initialize()
 	}
@@ -366,6 +369,9 @@ export class ManagedItems {
 			const { propDefs } = this
 			this._tableItems.set(
 				item,
+				// The proxy adds the group value without storing it on the item.
+				// Reads return the current values and writes reach the item, which
+				// a copy could not do.
 				new Proxy(item, {
 					get: (target, key) =>
 						typeof propDefs[key]?.groupValue === 'function'
