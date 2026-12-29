@@ -273,9 +273,9 @@ export default {
 				width: 1,
 				fill: 'rgba(255, 0, 0, 0.3)',
 				dash: [dash[i - 1], dash[i - 1]],
-				// uPlot draws a marker on every point while the chart has few points
-				// Hide the markers so the lines look the same for any number of measurements
-				points: { show: false },
+				// By default uPlot draws a marker on every point while the chart has few points
+				// Draw the marker only for a single measurement because one point forms no line
+				points: { show: (u) => u.data[0].length === 1 },
 				...s,
 			}
 
