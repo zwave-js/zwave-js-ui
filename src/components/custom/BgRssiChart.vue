@@ -273,6 +273,9 @@ export default {
 				width: 1,
 				fill: 'rgba(255, 0, 0, 0.3)',
 				dash: [dash[i - 1], dash[i - 1]],
+				// uPlot draws a marker on every point while the chart has few points
+				// Hide the markers so the lines look the same for any number of measurements
+				points: { show: false },
 				...s,
 			}
 
