@@ -127,5 +127,17 @@ describe('nodes table groups', () => {
 				['100k LR', [3]],
 			])
 		})
+
+		it('orders speed groups from 100k LR over 100k, 40k and 9.6k to none when the table is sorted by speed descending', () => {
+			expect(
+				groupedIds(nodes, { key: 'lwrSpeed', order: 'desc' }),
+			).toEqual([
+				['100k LR', [3]],
+				['100k', [5]],
+				['40k', [2, 6]],
+				['9.6k', [4]],
+				['-', [1]],
+			])
+		})
 	})
 })
