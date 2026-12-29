@@ -16,6 +16,7 @@
 		show-expand
 		show-select
 		return-object
+		:value-comparator="isSameNode"
 		:search="search"
 		style="margin-bottom: 50px; padding-bottom: 0 !important"
 	>
@@ -440,7 +441,7 @@
 			<td :colspan="$vuetify.display.xs ? 1 : headers.length">
 				<expanded-node
 					:headers="headers"
-					:node="item"
+					:node="toNode(item)"
 					:socket="socket"
 				/>
 			</td>
