@@ -60,21 +60,14 @@ export interface MqttClientEventCallbacks {
 
 export type MqttClientEvents = Extract<keyof MqttClientEventCallbacks, string>
 
+type SubscribeOptions = IClientSubscribeOptions & { addPrefix: boolean }
+
 class MqttClient extends TypedEventEmitter<MqttClientEventCallbacks> {
 	private config: MqttConfig
 	private hassDiscovery: boolean
-	private toSubscribe: Map<
-		string,
-		IClientSubscribeOptions & { addPrefix: boolean }
-	>
-	// every topic ever requested, _onConnect() subscribes to them again
-	private topics: Map<
-		string,
-		{
-			options: IClientSubscribeOptions & { addPrefix: boolean }
-			granted: boolean
-		}
-	>
+	private toSubscribe: Map<string, SubscribeOptions>
+	// every requested topic and whether the broker granted it
+	private topics: Map<string, { options: SubscribeOptions; granted: boolean }>
 	private _clientID: string
 	private client: Client
 	private error?: string
@@ -245,7 +238,7 @@ class MqttClient extends TypedEventEmitter<MqttClientEventCallbacks> {
 	 */
 	subscribe(
 		topic: string,
-		options: IClientSubscribeOptions & { addPrefix: boolean } = {
+		options: SubscribeOptions = {
 			qos: 1,
 			addPrefix: true,
 		},
@@ -459,26 +452,17 @@ class MqttClient extends TypedEventEmitter<MqttClientEventCallbacks> {
 		logger.info('MQTT client connected')
 		this.emit('connect')
 
-		const ownTopics = MqttClient.ACTIONS.map((action) =>
-			[
-				this.config.prefix,
-				MqttClient.CLIENTS_PREFIX,
-				this._clientID,
-				action,
-				'#',
-			].join('/'),
+		const builtinTopics = MqttClient.ACTIONS.map((action) =>
+			this.getClientTopic(`${action}/#`),
 		)
 
 		if (this.hassDiscovery) {
-			ownTopics.push(MqttClient.HASS_WILL)
+			builtinTopics.push(MqttClient.HASS_WILL)
 		}
 
-		for (const topic of ownTopics) {
+		for (const topic of builtinTopics) {
 			if (!this.topics.has(topic)) {
-				this.topics.set(topic, {
-					options: { addPrefix: false, qos: 1 },
-					granted: false,
-				})
+				this.toSubscribe.set(topic, { addPrefix: false, qos: 1 })
 			}
 		}
 

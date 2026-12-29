@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { connect, ErrorWithSubackPacket, type IConnackPacket } from 'mqtt'
 import MqttClient from '../../api/lib/MqttClient.ts'
+import { module } from '../../api/lib/logger.ts'
 
 vi.mock('mqtt', async (importOriginal) => ({
 	...(await importOriginal<object>()),
@@ -75,6 +76,7 @@ describe('#MqttClient', () => {
 		}
 
 		it('does not retry a denied subscription', async () => {
+			const error = vi.spyOn(module('Mqtt'), 'error')
 			const client = setupSubscribe(denied)
 			client['toSubscribe'].set(topic, options)
 			await expect(client.subscribe(topic, { ...options })).rejects.toBe(
@@ -82,6 +84,10 @@ describe('#MqttClient', () => {
 			)
 			await client['_retrySubscribe']()
 			expect(requests(client, topic)).toBe(1)
+			expect(error).toHaveBeenCalledExactlyOnceWith(
+				expect.stringContaining('Not retrying until the next connect'),
+			)
+			error.mockRestore()
 		})
 
 		it('requests a denied topic once per connect', async () => {
@@ -156,7 +162,7 @@ describe('#MqttClient', () => {
 	it('disables the mqtt.js resubscribe', async () => {
 		new MqttClient({ name: 'test', host: 'localhost' } as any, false)
 		await vi.waitFor(() => expect(connect).toHaveBeenCalled())
-		expect(vi.mocked(connect).mock.calls[0][1]).toMatchObject({
+		expect(vi.mocked(connect).mock.lastCall[1]).toMatchObject({
 			resubscribe: false,
 		})
 	})
