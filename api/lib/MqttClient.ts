@@ -6,7 +6,7 @@ import type {
 	IClientPublishOptions,
 	IClientSubscribeOptions,
 } from 'mqtt'
-import { connect } from 'mqtt'
+import { connect, ErrorWithSubackPacket } from 'mqtt'
 import {
 	allSettled,
 	parseJSON,
@@ -61,6 +61,7 @@ export type MqttClientEvents = Extract<keyof MqttClientEventCallbacks, string>
 
 class MqttClient extends TypedEventEmitter<MqttClientEventCallbacks> {
 	private config: MqttConfig
+	private hassDiscovery: boolean
 	private toSubscribe: Map<
 		string,
 		IClientSubscribeOptions & { addPrefix: boolean }
@@ -95,8 +96,9 @@ class MqttClient extends TypedEventEmitter<MqttClientEventCallbacks> {
 	/**
 	 * The constructor
 	 */
-	constructor(config: MqttConfig) {
+	constructor(config: MqttConfig, hassDiscovery = false) {
 		super()
+		this.hassDiscovery = hassDiscovery
 		this._init(config).catch((e) => {
 			logger.error('Error while initializing MQTT Client', e)
 		})
@@ -257,19 +259,23 @@ class MqttClient extends TypedEventEmitter<MqttClientEventCallbacks> {
 					subOptions,
 				)
 				this.client.subscribe(topic, subOptions, (err, granted) => {
-					if (err) {
+					if (
+						err instanceof ErrorWithSubackPacket &&
+						// packet is undefined when the connection closed before the SUBACK
+						Number(err.packet?.granted[0]) >= 128
+					) {
+						logger.error(
+							`Error subscribing to ${topic}, client doesn't have permission to subscribe to it`,
+						)
+						this.toSubscribe.delete(topic)
+						resolve()
+					} else if (err) {
 						logger.error(`Error subscribing to ${topic}`, err)
 						this.toSubscribe.set(topic, options)
 						reject(err)
 					} else {
 						for (const res of granted) {
-							if (res.qos === 128) {
-								logger.error(
-									`Error subscribing to ${topic}, client doesn't have permission to subscribe to it`,
-								)
-							} else {
-								logger.info(`Subscribed to ${topic}`)
-							}
+							logger.info(`Subscribed to ${res.topic}`)
 							this.toSubscribe.delete(topic)
 						}
 						resolve()
@@ -443,9 +449,14 @@ class MqttClient extends TypedEventEmitter<MqttClientEventCallbacks> {
 
 		const subscribePromises: Promise<void>[] = []
 
-		subscribePromises.push(
-			this.subscribe(MqttClient.HASS_WILL, { addPrefix: false, qos: 1 }),
-		)
+		if (this.hassDiscovery) {
+			subscribePromises.push(
+				this.subscribe(MqttClient.HASS_WILL, {
+					addPrefix: false,
+					qos: 1,
+				}),
+			)
+		}
 
 		// subscribe to actions
 		for (let i = 0; i < MqttClient.ACTIONS.length; i++) {
