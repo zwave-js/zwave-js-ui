@@ -5,6 +5,7 @@ import type {
 	IClientOptions,
 	IClientPublishOptions,
 	IClientSubscribeOptions,
+	IConnackPacket,
 } from 'mqtt'
 import { connect, ErrorWithSubackPacket } from 'mqtt'
 import {
@@ -66,8 +67,14 @@ class MqttClient extends TypedEventEmitter<MqttClientEventCallbacks> {
 		string,
 		IClientSubscribeOptions & { addPrefix: boolean }
 	>
-	// denied by the broker, requested again on the next connect
-	private deniedTopics: typeof this.toSubscribe
+	// every topic ever requested, _onConnect() subscribes to them again
+	private topics: Map<
+		string,
+		{
+			options: IClientSubscribeOptions & { addPrefix: boolean }
+			granted: boolean
+		}
+	>
 	private _clientID: string
 	private client: Client
 	private error?: string
@@ -253,6 +260,7 @@ class MqttClient extends TypedEventEmitter<MqttClientEventCallbacks> {
 				: topic
 
 			options.addPrefix = false // in case of retry, don't add again the prefix
+			this.topics.set(topic, { options, granted: false })
 
 			if (this.client && this.client.connected) {
 				logger.log(
@@ -270,7 +278,6 @@ class MqttClient extends TypedEventEmitter<MqttClientEventCallbacks> {
 							`Error subscribing to ${topic}, client doesn't have permission to subscribe to it. Not retrying until the next connect`,
 						)
 						this.toSubscribe.delete(topic)
-						this.deniedTopics.set(topic, options)
 						reject(err)
 					} else if (err) {
 						logger.error(`Error subscribing to ${topic}`, err)
@@ -279,6 +286,7 @@ class MqttClient extends TypedEventEmitter<MqttClientEventCallbacks> {
 					} else {
 						logger.info(`Subscribed to ${topic}`)
 						this.toSubscribe.delete(topic)
+						this.topics.set(topic, { options, granted: true })
 						resolve()
 					}
 				})
@@ -364,7 +372,7 @@ class MqttClient extends TypedEventEmitter<MqttClientEventCallbacks> {
 	private async _init(config: MqttConfig) {
 		this.config = config
 		this.toSubscribe = new Map()
-		this.deniedTopics = new Map()
+		this.topics = new Map()
 
 		if (!config || config.disabled) {
 			logger.info('MQTT is disabled')
@@ -384,6 +392,8 @@ class MqttClient extends TypedEventEmitter<MqttClientEventCallbacks> {
 			clientId: this._clientID,
 			reconnectPeriod: config.reconnectPeriod,
 			clean: config.clean,
+			// mqtt.js ignores denials when it resubscribes, _onConnect() does it instead
+			resubscribe: false,
 			rejectUnauthorized: !config.allowSelfsigned,
 			will: {
 				topic: this.getStatusTopic(),
@@ -445,43 +455,39 @@ class MqttClient extends TypedEventEmitter<MqttClientEventCallbacks> {
 	/**
 	 * Function called when MQTT client connects
 	 */
-	private async _onConnect() {
+	private async _onConnect(connack: IConnackPacket) {
 		logger.info('MQTT client connected')
 		this.emit('connect')
 
-		for (const [topic, options] of this.deniedTopics) {
-			this.toSubscribe.set(topic, options)
-		}
-		this.deniedTopics.clear()
-
-		const subscribePromises: Promise<void>[] = []
+		const ownTopics = MqttClient.ACTIONS.map((action) =>
+			[
+				this.config.prefix,
+				MqttClient.CLIENTS_PREFIX,
+				this._clientID,
+				action,
+				'#',
+			].join('/'),
+		)
 
 		if (this.hassDiscovery) {
-			subscribePromises.push(
-				this.subscribe(MqttClient.HASS_WILL, {
-					addPrefix: false,
-					qos: 1,
-				}),
-			)
+			ownTopics.push(MqttClient.HASS_WILL)
 		}
 
-		// subscribe to actions
-		for (let i = 0; i < MqttClient.ACTIONS.length; i++) {
-			subscribePromises.push(
-				this.subscribe(
-					[
-						this.config.prefix,
-						MqttClient.CLIENTS_PREFIX,
-						this._clientID,
-						MqttClient.ACTIONS[i],
-						'#',
-					].join('/'),
-					{ addPrefix: false, qos: 1 },
-				),
-			)
+		for (const topic of ownTopics) {
+			if (!this.topics.has(topic)) {
+				this.topics.set(topic, {
+					options: { addPrefix: false, qos: 1 },
+					granted: false,
+				})
+			}
 		}
 
-		await allSettled(subscribePromises)
+		for (const [topic, { options, granted }] of this.topics) {
+			// the broker still has the granted ones when it resumes the session
+			if (!granted || !connack.sessionPresent) {
+				this.toSubscribe.set(topic, options)
+			}
+		}
 
 		await this._retrySubscribe()
 

@@ -1,6 +1,16 @@
 import { describe, it, expect, vi } from 'vitest'
-import { ErrorWithSubackPacket } from 'mqtt'
+import { connect, ErrorWithSubackPacket, type IConnackPacket } from 'mqtt'
 import MqttClient from '../../api/lib/MqttClient.ts'
+
+vi.mock('mqtt', async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	connect: vi.fn(() => ({ on: vi.fn() })),
+}))
+
+const connack = (sessionPresent: boolean): IConnackPacket => ({
+	cmd: 'connack',
+	sessionPresent,
+})
 
 describe('#MqttClient', () => {
 	const setup = () => {
@@ -79,11 +89,28 @@ describe('#MqttClient', () => {
 			vi.spyOn(client, 'publishVersion').mockReturnValue(undefined)
 			vi.spyOn(client, 'updateClientStatus').mockReturnValue(undefined)
 			await expect(client.subscribe('+/+/+')).rejects.toBe(denied)
-			await client['_onConnect']()
+			await client['_onConnect'](connack(false))
 			expect(requests(client, 'zwave/+/+/+/set')).toBe(2)
-			await client['_onConnect']()
+			await client['_onConnect'](connack(true))
 			expect(requests(client, 'zwave/+/+/+/set')).toBe(3)
 		})
+
+		it.each([
+			['again on a new session', false, 2],
+			['only once on a resumed session', true, 1],
+		])(
+			'requests a granted topic %s',
+			async (_name, sessionPresent, times) => {
+				const client = setupSubscribe(null)
+				vi.spyOn(client, 'publishVersion').mockReturnValue(undefined)
+				vi.spyOn(client, 'updateClientStatus').mockReturnValue(
+					undefined,
+				)
+				await client.subscribe('+/+/+')
+				await client['_onConnect'](connack(sessionPresent))
+				expect(requests(client, 'zwave/+/+/+/set')).toBe(times)
+			},
+		)
 
 		it('keeps queued topics when retrying while disconnected', async () => {
 			const client = setupSubscribe(null)
@@ -126,6 +153,14 @@ describe('#MqttClient', () => {
 		})
 	})
 
+	it('disables the mqtt.js resubscribe', async () => {
+		new MqttClient({ name: 'test', host: 'localhost' } as any, false)
+		await vi.waitFor(() => expect(connect).toHaveBeenCalled())
+		expect(vi.mocked(connect).mock.calls[0][1]).toMatchObject({
+			resubscribe: false,
+		})
+	})
+
 	describe('#_onConnect()', () => {
 		it.each([
 			[true, 1],
@@ -140,7 +175,7 @@ describe('#MqttClient', () => {
 				const subscribe = vi
 					.spyOn(client, 'subscribe')
 					.mockResolvedValue(undefined)
-				await client['_onConnect']()
+				await client['_onConnect'](connack(false))
 				const topics = subscribe.mock.calls.map(([t]) => t)
 				expect(
 					topics.filter((t) => t === 'homeassistant/status'),
