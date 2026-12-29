@@ -201,6 +201,8 @@ export class ManagedItems {
 					(s) => s.key === colName,
 				)
 				const sortDesc = sortIng?.order === 'desc'
+				// customSort must return the ascending order, because the
+				// table already swaps a and b for a descending sort
 				return propDef.customSort(sortDesc, a, b)
 			}
 		}
