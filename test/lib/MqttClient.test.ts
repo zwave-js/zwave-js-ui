@@ -109,6 +109,15 @@ describe('#MqttClient', () => {
 			expect([...client['toSubscribe'].keys()]).toEqual([topic])
 		})
 
+		it('does not schedule a retry once closed', async () => {
+			const client = setupSubscribe(null)
+			client['client'].connected = false
+			client['closed'] = true
+			client['toSubscribe'].set(topic, { ...options })
+			await client['_retrySubscribe']()
+			expect(client['retrySubTimeout']).toBeFalsy()
+		})
+
 		it('removes a granted topic from the retry queue', async () => {
 			const client = setupSubscribe(null)
 			client['toSubscribe'].set(topic, options)

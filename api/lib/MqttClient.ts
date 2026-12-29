@@ -622,7 +622,7 @@ class MqttClient extends TypedEventEmitter<MqttClientEventCallbacks> {
 
 		await allSettled(subscribePromises)
 
-		if (this.toSubscribe.size > 0) {
+		if (this.toSubscribe.size > 0 && !this.closed) {
 			this.retrySubTimeout = setTimeout(
 				this._retrySubscribe.bind(this),
 				5000,
