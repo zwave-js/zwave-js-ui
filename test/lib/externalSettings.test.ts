@@ -2,23 +2,54 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { CommandClasses } from '@zwave-js/core'
 import { Driver, driverPresets } from 'zwave-js'
+import type { PartialZWaveOptions } from 'zwave-js'
 
 describe('#externalSettings', () => {
+	let dir: string
+
+	beforeEach(() => {
+		dir = mkdtempSync(join(tmpdir(), 'zui-external-'))
+		// the module caches the parsed file, so each test needs a fresh copy
+		vi.resetModules()
+	})
+
+	afterEach(() => {
+		delete process.env.ZWAVE_EXTERNAL_SETTINGS
+		rmSync(dir, { recursive: true, force: true })
+	})
+
+	describe('#applyExternalDriverSettings()', () => {
+		it('disables command classes without wiping other features', async () => {
+			const file = join(dir, 'zwave_config.json')
+			writeFileSync(
+				file,
+				JSON.stringify({
+					disableCommandClasses: [
+						CommandClasses['Climate Control Schedule'],
+					],
+				}),
+			)
+			process.env.ZWAVE_EXTERNAL_SETTINGS = file
+
+			const { applyExternalDriverSettings } = await import(
+				'../../api/lib/externalSettings.ts'
+			)
+			const options: PartialZWaveOptions = {
+				features: { softReset: false },
+			}
+			applyExternalDriverSettings(options)
+			const driver = new Driver('/dev/null', options)
+
+			expect(driver.options.features.disableCommandClasses).toEqual([
+				CommandClasses['Climate Control Schedule'],
+			])
+			expect(driver.options.features.softReset).toBe(false)
+		})
+	})
+
 	describe('#getExternalDriverPresets()', () => {
-		let dir: string
-
-		beforeEach(() => {
-			dir = mkdtempSync(join(tmpdir(), 'zui-external-'))
-			// the module caches the parsed file, so each test needs a fresh copy
-			vi.resetModules()
-		})
-
-		afterEach(() => {
-			delete process.env.ZWAVE_EXTERNAL_SETTINGS
-			rmSync(dir, { recursive: true, force: true })
-		})
-
 		it('presets override options without wiping their siblings', async () => {
 			const file = join(dir, 'zwave_config.json')
 			writeFileSync(

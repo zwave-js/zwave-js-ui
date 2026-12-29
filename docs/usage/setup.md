@@ -423,6 +423,7 @@ The external settings file should be a JSON file with the following structure:
 
 - `enableSoftReset` (boolean): Enable soft reset functionality. Ignored on 700/800 series controllers, which are always soft reset
 - `enableStatistics` (boolean): Enable Z-Wave JS usage statistics. When set, the statistics opt-in dialog is not shown and the managing application is expected to control the statistics opt-in (e.g. via the Z-Wave JS Server API)
+- `disableCommandClasses` (number[]): Command Classes the driver acts as if it doesn't implement, by numeric ID (e.g. `[70]` for Climate Control Schedule). Driver-only. Useful when the managing application doesn't meet a CC's certification requirements. Mandatory CCs can't be disabled and make the driver fail to start
 
 **Z-Wave JS Server Settings**:
 
