@@ -66,6 +66,8 @@ class MqttClient extends TypedEventEmitter<MqttClientEventCallbacks> {
 		string,
 		IClientSubscribeOptions & { addPrefix: boolean }
 	>
+	// denied by the broker, requested again on the next connect
+	private deniedTopics: typeof this.toSubscribe
 	private _clientID: string
 	private client: Client
 	private error?: string
@@ -96,7 +98,7 @@ class MqttClient extends TypedEventEmitter<MqttClientEventCallbacks> {
 	/**
 	 * The constructor
 	 */
-	constructor(config: MqttConfig, hassDiscovery = false) {
+	constructor(config: MqttConfig, hassDiscovery: boolean) {
 		super()
 		this.hassDiscovery = hassDiscovery
 		this._init(config).catch((e) => {
@@ -258,26 +260,25 @@ class MqttClient extends TypedEventEmitter<MqttClientEventCallbacks> {
 					`Subscribing to ${topic} with options %o`,
 					subOptions,
 				)
-				this.client.subscribe(topic, subOptions, (err, granted) => {
+				this.client.subscribe(topic, subOptions, (err) => {
 					if (
 						err instanceof ErrorWithSubackPacket &&
 						// packet is undefined when the connection closed before the SUBACK
-						Number(err.packet?.granted[0]) >= 128
+						err.packet
 					) {
 						logger.error(
-							`Error subscribing to ${topic}, client doesn't have permission to subscribe to it`,
+							`Error subscribing to ${topic}, client doesn't have permission to subscribe to it. Not retrying until the next connect`,
 						)
 						this.toSubscribe.delete(topic)
-						resolve()
+						this.deniedTopics.set(topic, options)
+						reject(err)
 					} else if (err) {
 						logger.error(`Error subscribing to ${topic}`, err)
 						this.toSubscribe.set(topic, options)
 						reject(err)
 					} else {
-						for (const res of granted) {
-							logger.info(`Subscribed to ${res.topic}`)
-							this.toSubscribe.delete(topic)
-						}
+						logger.info(`Subscribed to ${topic}`)
+						this.toSubscribe.delete(topic)
 						resolve()
 					}
 				})
@@ -363,6 +364,7 @@ class MqttClient extends TypedEventEmitter<MqttClientEventCallbacks> {
 	private async _init(config: MqttConfig) {
 		this.config = config
 		this.toSubscribe = new Map()
+		this.deniedTopics = new Map()
 
 		if (!config || config.disabled) {
 			logger.info('MQTT is disabled')
@@ -446,6 +448,11 @@ class MqttClient extends TypedEventEmitter<MqttClientEventCallbacks> {
 	private async _onConnect() {
 		logger.info('MQTT client connected')
 		this.emit('connect')
+
+		for (const [topic, options] of this.deniedTopics) {
+			this.toSubscribe.set(topic, options)
+		}
+		this.deniedTopics.clear()
 
 		const subscribePromises: Promise<void>[] = []
 
@@ -605,13 +612,13 @@ class MqttClient extends TypedEventEmitter<MqttClientEventCallbacks> {
 		logger.debug('Retry to subscribe to topics...')
 		const subscribePromises: Promise<void>[] = []
 
-		const topics = this.toSubscribe.keys()
-
-		for (const t of topics) {
-			subscribePromises.push(this.subscribe(t, this.toSubscribe.get(t)))
-		}
-
+		// swap first: when disconnected, subscribe() queues the topic again synchronously
+		const queued = this.toSubscribe
 		this.toSubscribe = new Map()
+
+		for (const [topic, options] of queued) {
+			subscribePromises.push(this.subscribe(topic, options))
+		}
 
 		await allSettled(subscribePromises)
 

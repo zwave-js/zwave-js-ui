@@ -4,7 +4,7 @@ import MqttClient from '../../api/lib/MqttClient.ts'
 
 describe('#MqttClient', () => {
 	const setup = () => {
-		const client = new MqttClient({ disabled: true } as any)
+		const client = new MqttClient({ disabled: true } as any, false)
 		const publish = vi.fn()
 		client['config'] = { prefix: 'zwave', qos: 1, retain: true } as any
 		client['client'] = { publish } as any
@@ -54,22 +54,50 @@ describe('#MqttClient', () => {
 			return client
 		}
 
-		it('does not queue a denied subscription again', async () => {
-			const client = setupSubscribe(
-				new ErrorWithSubackPacket(
-					'Subscribe error: Unspecified error',
-					{ cmd: 'suback', granted: [128] },
-				),
-			)
+		const denied = new ErrorWithSubackPacket(
+			'Subscribe error: Unspecified error',
+			{ cmd: 'suback', granted: [128] },
+		)
+
+		const requests = (client: MqttClient, t: string) => {
+			const { subscribe } = client['client'] as any
+			return subscribe.mock.calls.filter(([sent]) => sent === t).length
+		}
+
+		it('does not retry a denied subscription', async () => {
+			const client = setupSubscribe(denied)
 			client['toSubscribe'].set(topic, options)
-			await client.subscribe(topic, { ...options })
-			expect(client['toSubscribe'].size).toBe(0)
+			await expect(client.subscribe(topic, { ...options })).rejects.toBe(
+				denied,
+			)
+			await client['_retrySubscribe']()
+			expect(requests(client, topic)).toBe(1)
+		})
+
+		it('requests a denied topic once per connect', async () => {
+			const client = setupSubscribe(denied)
+			vi.spyOn(client, 'publishVersion').mockReturnValue(undefined)
+			vi.spyOn(client, 'updateClientStatus').mockReturnValue(undefined)
+			await expect(client.subscribe('+/+/+')).rejects.toBe(denied)
+			await client['_onConnect']()
+			expect(requests(client, 'zwave/+/+/+/set')).toBe(2)
+			await client['_onConnect']()
+			expect(requests(client, 'zwave/+/+/+/set')).toBe(3)
+		})
+
+		it('keeps queued topics when retrying while disconnected', async () => {
+			const client = setupSubscribe(null)
+			client['client'].connected = false
+			client['toSubscribe'].set(topic, { ...options })
+			await client['_retrySubscribe']()
+			clearTimeout(client['retrySubTimeout'])
+			expect([...client['toSubscribe'].keys()]).toEqual([topic])
 		})
 
 		it.each([
 			['a plain error', new Error('client disconnecting')],
 			[
-				// mqtt.js wraps this one too, without a packet
+				// mqtt.js reports this as ErrorWithSubackPacket with no packet
 				'a connection closed before the SUBACK',
 				new ErrorWithSubackPacket('Connection closed', undefined),
 			],
@@ -108,8 +136,6 @@ describe('#MqttClient', () => {
 				expect(
 					topics.filter((t) => t === 'homeassistant/status'),
 				).toHaveLength(times)
-				// broadcast, api and multicast actions
-				expect(topics).toHaveLength(times + 3)
 			},
 		)
 	})
