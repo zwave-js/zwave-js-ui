@@ -17,6 +17,7 @@ describe('NodeTableRow', () => {
 	let store
 	let scope
 	let sortKeys
+	let groupKeys
 	let toTableRow
 
 	/** Runs `fn` as an effect and returns a function that counts its runs */
@@ -59,7 +60,11 @@ describe('NodeTableRow', () => {
 		setActivePinia(createPinia())
 		scope = effectScope()
 		sortKeys = ref(['id'])
-		toTableRow = createTableRows(() => sortKeys.value)
+		groupKeys = ref([])
+		toTableRow = createTableRows(() => ({
+			sortBy: sortKeys.value.map((key) => ({ key })),
+			groupBy: groupKeys.value.map((key) => ({ key })),
+		}))
 		store = useBaseStore()
 		store.initNodes([
 			{ id: 2, name: 'Lamp' },
@@ -100,6 +105,23 @@ describe('NodeTableRow', () => {
 				{ lastActive: 5 },
 				{ lastActive: 6 },
 			])
+		})
+
+		it('copies the value of a group key, so a hidden column still orders the groups', () => {
+			groupKeys.value = ['name']
+
+			expect({ ...toTableRow(store.getNode(2)) }).toEqual({
+				id: 2,
+				name: 'Lamp',
+			})
+		})
+
+		it('copies a row when the stored options contain the same sort key twice', () => {
+			sortKeys.value = ['name', 'name']
+
+			expect({ ...toTableRow(store.getNode(2)) }).toEqual({
+				name: 'Lamp',
+			})
 		})
 
 		it('passes lastActive and lastReceive of every frame to a cell that reads them', () => {

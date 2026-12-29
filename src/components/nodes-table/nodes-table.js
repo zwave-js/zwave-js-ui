@@ -487,9 +487,7 @@ export default {
 		},
 	},
 	created() {
-		this.toTableRow = createTableRows(() =>
-			this.managedNodes.tableOptions.sortBy.map(({ key }) => key),
-		)
+		this.toTableRow = createTableRows(() => this.managedNodes.tableOptions)
 	},
 	mounted() {
 		this.managedNodes = new ManagedItems(

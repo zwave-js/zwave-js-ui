@@ -6,10 +6,18 @@ const lwrDataRates = new WeakMap()
  * Returns a function that turns a node into its table item. The item behaves
  * like the node, but its key list only has the keys the table is sorted by.
  * The same node always gets the same item.
- * @param {() => string[]} getSortKeys
+ * @param {() => { sortBy: { key: string }[], groupBy?: { key: string }[] }} getTableOptions
  */
-export function createTableRows(getSortKeys) {
+export function createTableRows(getTableOptions) {
 	const rows = new WeakMap()
+
+	const getSortKeys = () => {
+		const { groupBy = [], sortBy } = getTableOptions()
+		// Vuetify also sorts by the keys of the grouping
+		const keys = [...groupBy, ...sortBy].map(({ key }) => key)
+		// An `ownKeys` trap must return every key only once
+		return [...new Set(keys)]
+	}
 
 	return (node) => {
 		const raw = toRaw(node)
