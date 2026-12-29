@@ -8529,13 +8529,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 			}`,
 		)
 
-		this.emit(
-			'event',
-			EventSource.NODE,
-			'node value updated',
-			this.zwaveNodeToJSON(zwaveNode),
-			args,
-		)
+		this._emitNodeEvent('node value updated', zwaveNode, args)
 	}
 
 	/**
@@ -8672,14 +8666,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 
 		this.emit('notification', node, valueId as ZUIValueId, data)
 
-		this.emit(
-			'event',
-			EventSource.NODE,
-			'node notification',
-			this.zwaveNodeToJSON(zwaveNode),
-			ccId,
-			args,
-		)
+		this._emitNodeEvent('node notification', zwaveNode, ccId, args)
 	}
 
 	private _onNodeStatisticsUpdated(
@@ -8704,13 +8691,7 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 			})
 		}
 
-		this.emit(
-			'event',
-			EventSource.NODE,
-			'statistics updated',
-			this.zwaveNodeToJSON(zwaveNode),
-			stats,
-		)
+		this._emitNodeEvent('statistics updated', zwaveNode, stats)
 	}
 
 	private _onNodeInfoReceived(zwaveNode: ZWaveNode) {
@@ -9628,6 +9609,26 @@ class ZwaveClient extends TypedEventEmitter<ZwaveClientEventCallbacks> {
 				v.endpoint === zwaveValue.endpoint &&
 				v.propertyKey === zwaveValue.propertyKey &&
 				/target/i.test(v.property.toString()),
+		)
+	}
+
+	/**
+	 * Emit an `event` with the JSON copy of the node as payload
+	 */
+	private _emitNodeEvent(
+		eventName: string,
+		zwaveNode: ZWaveNode,
+		...args: unknown[]
+	) {
+		// Building the payload is too expensive to do for every report
+		if (this.listenerCount('event') === 0) return
+
+		this.emit(
+			'event',
+			EventSource.NODE,
+			eventName,
+			this.zwaveNodeToJSON(zwaveNode),
+			...args,
 		)
 	}
 
