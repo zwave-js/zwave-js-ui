@@ -1,3 +1,4 @@
+import { markRaw } from 'vue'
 import { NodeCollection } from './NodeCollection'
 import { ColumnFilterHelper } from './ColumnFilterHelper'
 import { Settings } from './Settings'
@@ -18,6 +19,7 @@ export class ManagedItems {
 		this.storePrefix = storePrefix || ''
 		this.propDefs = propDefs
 		this.items = items
+		this._tableItems = markRaw(new WeakMap())
 		this.initialize()
 	}
 
@@ -350,6 +352,29 @@ export class ManagedItems {
 		this.tableOptions = Object.assign(this.tableOptions, {
 			groupBy: groupBy,
 		})
+	}
+
+	/**
+	 * Get the item to pass to the data table. The table groups by the plain
+	 * property with the column name. For a column with a `groupValue` function,
+	 * that property returns the result of the function. The same item always
+	 * gets the same table item.
+	 * @param {Object} item Managed item
+	 */
+	getTableItem(item) {
+		if (!this._tableItems.has(item)) {
+			const { propDefs } = this
+			this._tableItems.set(
+				item,
+				new Proxy(item, {
+					get: (target, key) =>
+						typeof propDefs[key]?.groupValue === 'function'
+							? propDefs[key].groupValue(target)
+							: target[key],
+				}),
+			)
+		}
+		return this._tableItems.get(item)
 	}
 
 	/**

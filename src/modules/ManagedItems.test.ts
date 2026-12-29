@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest'
+import { computed, reactive, ref } from 'vue'
+import { useGroupedItems } from 'vuetify/lib/components/VDataTable/composables/group.js'
 import { ManagedItems } from '../modules/ManagedItems.js'
 
 class LocalStorageMock {
@@ -220,6 +222,74 @@ describe('ManagedItems', () => {
 					groupable: true,
 				},
 			])
+		})
+	})
+	describe('#getTableItem', () => {
+		const items = [
+			{ id: 1, stats: { rate: '9.6k' } },
+			{ id: 2 },
+			{ id: 3, stats: { rate: '40k' } },
+			{ id: 4, stats: { rate: '9.6k' } },
+		]
+		const createManagedItems = () =>
+			new ManagedItems(
+				items,
+				{
+					id: { type: 'number' },
+					rate: {
+						label: 'Rate',
+						groupValue: (item) => item.stats?.rate ?? '-',
+						customValue: (item) => item.stats?.rate,
+					},
+				},
+				new LocalStorageMock(),
+			)
+
+		it('makes the data table show one group per value of a computed column, also for items without a value', () => {
+			const managedItems = createManagedItems()
+			managedItems.groupBy = [{ key: 'rate' }]
+			const { flatItems } = useGroupedItems(
+				ref(
+					items.map((item) => ({
+						raw: managedItems.getTableItem(item),
+					})),
+				),
+				ref(managedItems.groupBy),
+				ref(new Set()),
+				false,
+			)
+			expect(
+				flatItems.value.map((group) => [
+					managedItems.groupValue(group.value),
+					group.items?.map((item) => item.raw.id),
+				]),
+			).toEqual([
+				['Rate: 9.6k', [1, 4]],
+				['Rate: -', [2]],
+				['Rate: 40k', [3]],
+			])
+		})
+		it('moves an item to another group when its computed value changes, without replacing the table item', () => {
+			const [item] = reactive([{ id: 1, stats: { rate: '9.6k' } }])
+			const managedItems = createManagedItems()
+			const tableItem = managedItems.getTableItem(item)
+			const { flatItems } = useGroupedItems(
+				computed(() => [{ raw: managedItems.getTableItem(item) }]),
+				ref([{ key: 'rate' }]),
+				ref(new Set()),
+				false,
+			)
+			expect(flatItems.value[0].value).toBe('9.6k')
+
+			item.stats = { rate: '40k' }
+			expect(flatItems.value[0].value).toBe('40k')
+			expect(managedItems.getTableItem(item)).toBe(tableItem)
+		})
+		it('keeps the group value out of the keys and the JSON of the table item', () => {
+			const tableItem = createManagedItems().getTableItem(items[0])
+			expect(tableItem.rate).toBe('9.6k')
+			expect(Object.keys(tableItem)).toEqual(['id', 'stats'])
+			expect(JSON.stringify(tableItem)).toBe(JSON.stringify(items[0]))
 		})
 	})
 	describe('#groupByTitle', () => {

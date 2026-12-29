@@ -102,6 +102,11 @@ export default {
 		columnChoices() {
 			return this.managedNodes ? this.managedNodes.propValues : {}
 		},
+		tableItems() {
+			return this.displayedNodes.map((node) =>
+				this.managedNodes.getTableItem(node),
+			)
+		},
 		// Nodes shown in the table, split between physical and virtual
 		// devices so the two (which have very different characteristics)
 		// are never mixed in the same list. A standard Broadcast virtual
@@ -257,6 +262,8 @@ export default {
 				lwrSpeed: {
 					type: 'string',
 					label: 'Speed',
+					// the table shows no group header for undefined
+					groupValue: (node) => this.lwrSpeedLabel(node) ?? NO_RATE,
 					customValue: (node) => this.lwrSpeedLabel(node),
 					customSort: (_, nodeA, nodeB) =>
 						this.lwrSpeedSort(nodeA, nodeB),
