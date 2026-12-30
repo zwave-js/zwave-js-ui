@@ -1,6 +1,7 @@
 import draggable from 'vuedraggable'
 import colors from 'vuetify/util/colors'
 import { ManagedItems } from '@/modules/ManagedItems'
+import { createTableRows, lwrDataRate, toNode } from '@/modules/NodeTableRow'
 
 import { mapActions, mapState } from 'pinia'
 import {
@@ -108,9 +109,11 @@ export default {
 		// node always exists, so the split is always relevant.
 		displayedNodes() {
 			if (!this.managedNodes) return []
-			return this.managedNodes.filteredItems.filter((node) =>
-				this.nodeView === 'virtual' ? node.virtual : !node.virtual,
-			)
+			return this.managedNodes.filteredItems
+				.filter((node) =>
+					this.nodeView === 'virtual' ? node.virtual : !node.virtual,
+				)
+				.map(this.toTableRow)
 		},
 	},
 	data: function () {
@@ -307,6 +310,9 @@ export default {
 					type: 'date',
 					label: 'Last Active',
 					groupable: false,
+					cellOnly: true,
+					customSort: (_, nodeA, nodeB) =>
+						(nodeA.lastActive || 0) - (nodeB.lastActive || 0),
 				},
 				lastAwake: {
 					type: 'date',
@@ -340,6 +346,12 @@ export default {
 			}
 
 			return undefined
+		},
+		toNode,
+		// The selection must compare table items by ID, because Vuetify's own
+		// comparison only sees the keys the table is sorted by
+		isSameNode(a, b) {
+			return a.id === b.id
 		},
 		getProtocolIcon(protocol) {
 			return getProtocolIcon(protocol, this.currentTheme)
@@ -428,10 +440,10 @@ export default {
 			}
 		},
 		lwrSpeedLabel(node) {
-			return RATE_LABELS[node.statistics?.lwr?.protocolDataRate]
+			return RATE_LABELS[lwrDataRate(node)]
 		},
 		lwrSpeedRichValue(node) {
-			const rate = node.statistics?.lwr?.protocolDataRate
+			const rate = lwrDataRate(node)
 			const label = RATE_LABELS[rate]
 
 			if (!label) {
@@ -457,8 +469,8 @@ export default {
 		},
 		lwrSpeedSort(sortDesc, nodeA, nodeB) {
 			// Sort on the rate enum, the labels would order 100k before 40k
-			const rateA = nodeA.statistics?.lwr?.protocolDataRate || 0
-			const rateB = nodeB.statistics?.lwr?.protocolDataRate || 0
+			const rateA = lwrDataRate(nodeA) || 0
+			const rateB = lwrDataRate(nodeB) || 0
 
 			const res = rateA < rateB ? -1 : rateA > rateB ? 1 : 0
 			return sortDesc ? -res : res
@@ -473,6 +485,9 @@ export default {
 			res = sortDesc ? -res : res
 			return res
 		},
+	},
+	created() {
+		this.toTableRow = createTableRows(() => this.managedNodes.tableOptions)
 	},
 	mounted() {
 		this.managedNodes = new ManagedItems(

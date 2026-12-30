@@ -127,11 +127,12 @@ export class ManagedItems {
 	}
 
 	/**
-	 * Get values of all item properties
+	 * Get values of all item properties, except dates. Their filter is a range.
 	 */
 	get propValues() {
 		const values = {}
 		Object.keys(this.propDefs).forEach((propName) => {
+			if (this.propDefs[propName].type === 'date') return
 			values[propName] = this.getPropValues(propName)
 		})
 		return values
@@ -210,6 +211,9 @@ export class ManagedItems {
 			header.customGroupValue = propDef.customGroupValue
 
 		if (propDef.customValue) header.value = propDef.customValue
+		// The table gets no value for a property that changes all the time,
+		// because it recomputes all rows when a column value changes.
+		if (propDef.cellOnly) header.value = false
 		if (propDef.richValue) header.richValue = propDef.richValue
 		return header
 	}

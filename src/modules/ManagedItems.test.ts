@@ -175,6 +175,35 @@ describe('ManagedItems', () => {
 				],
 			})
 		})
+		it('has no values for date columns, whose filter is a range', () => {
+			const managedItems = new ManagedItems(
+				[{ id: 1, seen: 1000 }],
+				{ id: { type: 'number' }, seen: { type: 'date' } },
+				new LocalStorageMock(),
+			)
+			expect(managedItems.propValues).toEqual({ id: [1] })
+		})
+	})
+	describe('#tableHeaders', () => {
+		it('gives the table no value of a cellOnly column, which can still be filtered', () => {
+			const managedItems = new ManagedItems(
+				[
+					{ id: 1, seen: 1000 },
+					{ id: 2, seen: 3000 },
+				],
+				{
+					id: { type: 'number' },
+					seen: { type: 'date', cellOnly: true },
+				},
+				new LocalStorageMock(),
+			)
+			const [id, seen] = managedItems.tableHeaders
+			expect(id.value).toBeUndefined()
+			expect(seen.value).toBe(false)
+
+			managedItems.setPropFilter('seen', { from: new Date(2000) })
+			expect(managedItems.filteredItems.map((i) => i.id)).toEqual([2])
+		})
 	})
 	describe('#filteredItems', () => {
 		it('returns the filtered items', () => {
