@@ -189,6 +189,7 @@ export type GatewayConfig = {
 	hassDiscovery?: boolean
 	discoveryPrefix?: string
 	useLocationAsSuggestedArea?: boolean
+	useNodeIdInDiscoveryTopic?: boolean
 	ccConfigEnabledByDefault?: boolean
 	logEnabled?: boolean
 	logLevel?: LogLevel
@@ -667,6 +668,9 @@ export default class Gateway {
 	rediscoverNode(nodeID: number): void {
 		const node = this._zwave.nodes.get(nodeID)
 		if (node && !node.virtual) {
+			// before republishing, or HA drops the new config as a duplicate unique_id
+			this._clearMovedDiscoveryTopics(node)
+
 			// delete all discovered values
 			this._onNodeRemoved(node)
 			node.hassDevices = {}
@@ -1004,7 +1008,7 @@ export default class Gateway {
 
 					const discoveryTopic = this._getDiscoveryTopic(
 						hassDevice,
-						nodeName,
+						node,
 					)
 					hassDevice.discoveryTopic = discoveryTopic
 
@@ -1875,7 +1879,7 @@ export default class Gateway {
 				'_' +
 				utils.sanitizeTopic(valueId.id, true)
 
-			const discoveryTopic = this._getDiscoveryTopic(cfg, nodeName)
+			const discoveryTopic = this._getDiscoveryTopic(cfg, node)
 
 			cfg.discoveryTopic = discoveryTopic
 			cfg.values = cfg.values || []
@@ -2604,15 +2608,56 @@ export default class Gateway {
 	}
 
 	/**
-	 * Get the Hass discovery topic for the specific node and hassDevice
+	 * Get the Hass discovery topic for the specific node and hassDevice.
+	 * The node part is `nodeID_<id>` when `useNodeIdInDiscoveryTopic` is set,
+	 * otherwise the node's `<location>-<name>`
 	 */
 	private _getDiscoveryTopic(
 		hassDevice: HassDevice,
-		nodeName: string,
+		node: ZUINode,
+		useNodeId = !!this.config.useNodeIdInDiscoveryTopic,
 	): string {
-		return `${hassDevice.type}/${utils.sanitizeTopic(nodeName, true)}/${
-			hassDevice.object_id
-		}/config`
+		// node names can hold chars HA rejects in discovery topics, node ids can't
+		const topicNode = useNodeId
+			? NODE_PREFIX + node.id
+			: utils.sanitizeTopic(
+					this._getNodeName(node, this.config.ignoreLoc),
+					true,
+				)
+		return `${hassDevice.type}/${topicNode}/${hassDevice.object_id}/config`
+	}
+
+	/**
+	 * Clear retained discovery configs on topics the node no longer uses: the
+	 * stored one (moved by a rename) and the one the other topic mode builds
+	 * (toggling the setting restarts the gateway, so no stored topic is left)
+	 */
+	private _clearMovedDiscoveryTopics(node: ZUINode): void {
+		if (
+			!this.mqttEnabled ||
+			!this.config.hassDiscovery ||
+			this.config.manualDiscovery
+		) {
+			return
+		}
+
+		const useNodeId = !!this.config.useNodeIdInDiscoveryTopic
+		for (const d of Object.values(node.hassDevices || {})) {
+			const current = this._getDiscoveryTopic(d, node, useNodeId)
+			const stale = new Set([
+				d.discoveryTopic,
+				this._getDiscoveryTopic(d, node, !useNodeId),
+			])
+			for (const topic of stale) {
+				if (topic && topic !== current) {
+					this._mqtt.publishEmpty(
+						topic,
+						{ qos: 0, retain: true },
+						this.config.discoveryPrefix,
+					)
+				}
+			}
+		}
 	}
 
 	/**

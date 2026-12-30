@@ -2140,6 +2140,19 @@
 										v-if="newGateway.hassDiscovery"
 									>
 										<v-switch
+											label="Use node ID in discovery topics"
+											hint="Discovery topics use the node ID instead of location and name. After changing it, rediscover nodes and store saved devices again"
+											v-model="
+												newGateway.useNodeIdInDiscoveryTopic
+											"
+											persistent-hint
+										></v-switch>
+									</v-col>
+									<v-col
+										cols="6"
+										v-if="newGateway.hassDiscovery"
+									>
+										<v-switch
 											label="Enable Configuration CC entities"
 											hint="Enable Configuration CC entities by default. Home Assistant applies this only to newly added entities. Can be overridden per value in Gateway values"
 											v-model="
