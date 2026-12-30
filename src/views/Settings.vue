@@ -224,15 +224,18 @@
 										</v-btn>
 									</template>
 									<template #[`item.device`]="{ item }">
-										{{ deviceNames(item.device) }}
+										<div
+											v-for="(name, i) in deviceNameList(
+												devices,
+												item.device,
+											)"
+											:key="i"
+										>
+											{{ name }}
+										</div>
 									</template>
 									<template #[`item.value`]="{ item }">
-										{{
-											item.value.label +
-											' (' +
-											item.value.id +
-											')'
-										}}
+										{{ getValueTitle(item.value) }}
 									</template>
 									<template #[`item.topic`]="{ item }">
 										{{ item.topic }}
@@ -2273,6 +2276,7 @@ import {
 	isUndef,
 	deepEqual,
 	deviceNameList,
+	getValueTitle,
 	hasOverlappingEntry,
 	requiredRule,
 } from '../lib/utils'
@@ -2669,6 +2673,8 @@ export default {
 			'initSettings',
 			'init',
 		]),
+		getValueTitle,
+		deviceNameList,
 		copyKeysZniffer() {
 			this.newZniffer.securityKeys = copy(this.newZwave.securityKeys)
 			this.newZniffer.securityKeysLongRange = copy(
@@ -2924,9 +2930,6 @@ export default {
 				this.editedValue = Object.assign({}, this.defaultValue)
 				this.editedIndex = -1
 			}, 300)
-		},
-		deviceNames(device) {
-			return deviceNameList(this.devices, device).join(', ')
 		},
 		saveValue() {
 			if (

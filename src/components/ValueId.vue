@@ -407,7 +407,7 @@
 
 <script>
 import { manager, instances } from '../lib/instanceManager'
-import { getValueHint } from '../lib/utils.js'
+import { getValueHint, getValueTitle } from '../lib/utils.js'
 import useBaseStore from '../stores/base.js'
 
 export default {
@@ -548,7 +548,7 @@ export default {
 			}
 		},
 		label() {
-			return '[' + this.modelValue.id + '] ' + this.modelValue.label
+			return getValueTitle(this.modelValue)
 		},
 		help() {
 			return getValueHint(this.modelValue)
