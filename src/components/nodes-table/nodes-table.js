@@ -126,8 +126,8 @@ export default {
 						group
 							? `Battery level: ${group}%`
 							: 'Mains-powered or battery level unknown',
-					customSort: (sortDesc, nodeA, nodeB) =>
-						this.powerSort(sortDesc, nodeA, nodeB),
+					customSort: (_, nodeA, nodeB) =>
+						this.powerSort(nodeA, nodeB),
 					customValue: (node) => node.minBatteryLevel, // Note: Not required here but kept as demo for use of customValue()
 					richValue: (node) => this.powerRichValue(node),
 					undefinedPlaceholder: 'Mains', // must match the text of undefined value
@@ -258,8 +258,8 @@ export default {
 					type: 'string',
 					label: 'Speed',
 					customValue: (node) => this.lwrSpeedLabel(node),
-					customSort: (sortDesc, nodeA, nodeB) =>
-						this.lwrSpeedSort(sortDesc, nodeA, nodeB),
+					customSort: (_, nodeA, nodeB) =>
+						this.lwrSpeedSort(nodeA, nodeB),
 					richValue: (node) => this.lwrSpeedRichValue(node),
 					undefinedPlaceholder: NO_RATE, // must match the text of undefined value
 				},
@@ -455,23 +455,20 @@ export default {
 					: protocolDataRateToString(rate),
 			}
 		},
-		lwrSpeedSort(sortDesc, nodeA, nodeB) {
+		lwrSpeedSort(nodeA, nodeB) {
 			// Sort on the rate enum, the labels would order 100k before 40k
 			const rateA = nodeA.statistics?.lwr?.protocolDataRate || 0
 			const rateB = nodeB.statistics?.lwr?.protocolDataRate || 0
 
-			const res = rateA < rateB ? -1 : rateA > rateB ? 1 : 0
-			return sortDesc ? -res : res
+			return rateA - rateB
 		},
-		powerSort(sortDesc, nodeA, nodeB) {
+		powerSort(nodeA, nodeB) {
 			// Special sort for power column
 			let levelA = nodeA.isListening ? 101 : nodeA.minBatteryLevel || 0
 
 			let levelB = nodeB.isListening ? 101 : nodeB.minBatteryLevel || 0
 
-			let res = levelA < levelB ? -1 : levelA > levelB ? 1 : 0
-			res = sortDesc ? -res : res
-			return res
+			return levelA - levelB
 		},
 	},
 	mounted() {
