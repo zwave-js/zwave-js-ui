@@ -253,8 +253,6 @@ const SHAPES = [
 	['Battery', nodeShapeSvg('battery', UNSHADED)],
 ]
 
-// the graph draws only the two route lines and one-way neighbors, plus
-// priority routes
 const GRAPH_LINES = new Set([
 	'Route (last working)',
 	'Backup route',
@@ -272,6 +270,8 @@ export default {
 		},
 		/** open the card below the button, for a legend at the top of a view */
 		below: Boolean,
+		/** the graph draws neighbor lines too */
+		neighbors: Boolean,
 	},
 	data() {
 		return {
@@ -301,7 +301,11 @@ export default {
 		},
 		lines() {
 			return this.mode === 'graph'
-				? LINES.filter(([label]) => GRAPH_LINES.has(label))
+				? LINES.filter(
+						([label]) =>
+							GRAPH_LINES.has(label) ||
+							(this.neighbors && label === 'Neighbors'),
+					)
 				: LINES
 		},
 	},

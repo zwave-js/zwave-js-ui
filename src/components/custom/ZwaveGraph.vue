@@ -83,6 +83,13 @@
 								label="Show priority routes"
 								:disabled="selectedNodes.length === 0"
 							></v-checkbox>
+
+							<v-checkbox
+								v-model="showNeighbors"
+								label="Show neighbors"
+								hint="Show links from neighbor tables even when the controller doesn't report routes."
+								persistent-hint
+							></v-checkbox>
 						</v-col>
 					</v-row>
 				</v-expansion-panel-text>
@@ -110,7 +117,12 @@
 				v-resize="onResize"
 			>
 				<!-- top left: vis-network's buttons take the bottom corners -->
-				<mesh-legend mode="graph" below class="graph-legend" />
+				<mesh-legend
+					mode="graph"
+					:neighbors="showNeighbors"
+					below
+					class="graph-legend"
+				/>
 				<div
 					:style="{
 						height: containerHeight + 'px',
@@ -275,7 +287,9 @@ import {
 	hopColor,
 	hopLevel,
 	labelOf,
+	linkKey,
 	meshHealth,
+	neighborPairs,
 	rateColor,
 	rssiLabel,
 	toRssi,
@@ -287,6 +301,8 @@ import { mapState } from 'pinia'
 const EDGE_FONT_COLOR = '#343434'
 const EDGE_FONT_BACKGROUND = 'none'
 const EDGE_FONT_STROKE = 2
+
+const isNeighborEdge = (edge) => edge.oneWay || edge.neighbor
 
 const ReturnRouteKind = {
 	PRIORITY: 20,
@@ -378,6 +394,9 @@ export default {
 			selectedNodes: [],
 			showReturnRoutes: true,
 			showApplicationRoutes: true,
+			showNeighbors: useBaseStore().getPreference('meshGraph', {
+				showNeighbors: false,
+			}).showNeighbors,
 			menuX: 0,
 			menuY: 0,
 			showMenu: false,
@@ -388,6 +407,7 @@ export default {
 			invertNodesFilter: false,
 			refreshTimeout: null,
 			updateTimeout: null,
+			stabilizeTimeout: null,
 			loading: false,
 			priorityEdges: {}, // keeps track of the edges that should be shown in overview
 		}
@@ -448,6 +468,12 @@ export default {
 				edges.update(edgesToUpdate)
 			}
 		},
+		showNeighbors(v) {
+			useBaseStore().savePreferences({
+				meshGraph: { showNeighbors: v },
+			})
+			this.applyHealth()
+		},
 	},
 	mounted() {
 		this.paintGraph()
@@ -481,6 +507,10 @@ export default {
 
 		if (this.updateTimeout) {
 			clearTimeout(this.updateTimeout)
+		}
+
+		if (this.stabilizeTimeout) {
+			clearTimeout(this.stabilizeTimeout)
 		}
 
 		if (this.hoverNodeTimeout) {
@@ -531,7 +561,7 @@ export default {
 				const allOtherEdges = {} // edgeId => [edge, ...]
 
 				edges.forEach((e) => {
-					if (e.oneWay) return
+					if (isNeighborEdge(e)) return
 					if (e.routeOf === node.id) {
 						const key = `${e.from}-${e.to}-${e.routeKind}`
 						if (!oldEdgesByKey[key]) {
@@ -864,8 +894,8 @@ export default {
 
 			// DataSet: https://visjs.github.io/vis-data/data/dataset.html
 			edges.forEach((e) => {
-				if (e.oneWay) {
-					const hidden = this.oneWayHidden(e, selectedNodes)
+				if (isNeighborEdge(e)) {
+					const hidden = this.neighborEdgeHidden(e, selectedNodes)
 					if (hidden !== e.hidden)
 						edgesToUpdate.push({ id: e.id, hidden })
 					// its neighbor shows too, or vis drops the line
@@ -937,10 +967,7 @@ export default {
 				this.network.fit()
 			}
 		},
-		/**
-		 * Redraws what meshHealth judges across nodes: node borders and
-		 * one-way lines. Weak hops are judged per edge in parseRouteStats.
-		 */
+		/** Update node borders and neighbor links. */
 		applyHealth() {
 			if (!this.network) return
 			const { nodes } = this.network.body.data
@@ -950,50 +977,82 @@ export default {
 					...this.healthLook(n.id, n.baseColor),
 				})),
 			)
-			// a new line's far node must show, or vis drops the line, and a
-			// dropped line's far node hides again: both decided by the selection
-			if (this.syncOneWay() && this.selectedNodes.length > 0) {
+			const oneWayChanged = this.syncOneWay()
+			const neighborsChanged = this.syncNeighbors()
+			if (!oneWayChanged && !neighborsChanged) return
+			// A new link can bring another node into the selection.
+			if (this.selectedNodes.length) {
 				this.handleSelectNode({ nodes: this.selectedNodes }, true)
 			}
+			if (neighborsChanged) this.scheduleStabilize()
 		},
-		/**
-		 * One dotted edge per one-way neighbor entry, kept out of the layout.
-		 * Returns whether any edge was added or removed.
-		 */
-		syncOneWay() {
-			const { edges } = this.network.body.data
-			const wanted = new Map(
-				this.health.oneWay.map((w) => [`oneway-${w.from}-${w.to}`, w]),
-			)
-			const have = edges.getIds({ filter: (e) => e.oneWay })
-			const gone = have.filter((id) => !wanted.has(id))
-			edges.remove(gone)
-			const byId = new Map(this.allNodes.map((n) => [n.id, n]))
-			const name = (id) => labelOf(byId.get(id))
-			const style = LINE_STYLES.oneWay
-			const added = [...wanted]
-				.filter(([id]) => !have.includes(id))
-				.map(([id, w]) => {
-					const edge = {
-						id,
-						from: w.from,
-						to: w.to,
-						oneWay: true,
+		// a neighbor refresh updates one node at a time: lay out once at the end
+		scheduleStabilize() {
+			clearTimeout(this.stabilizeTimeout)
+			this.stabilizeTimeout = setTimeout(() => {
+				if (!this.loading) this.stabilizeGraph()
+			}, 500)
+		},
+		nodeLabel(id) {
+			return labelOf(useBaseStore().getNode(id))
+		},
+		syncNeighbors() {
+			const pairs = this.showNeighbors ? neighborPairs(this.allNodes) : []
+			const style = LINE_STYLES.neighbor
+			return this.syncNeighborEdges(
+				'neighbor',
+				pairs.map(({ a, b }) => ({
+					id: linkKey('neighbor', a, b),
+					from: a,
+					to: b,
+					neighbor: true,
+					color: {
 						color: style.color,
-						width: style.weight,
-						dashes: style.dashArray.split(' ').map(Number),
-						physics: false,
-						font: { size: 0 },
-						title: `One-way: ${name(w.from)} lists ${name(w.to)} as a neighbor, but not the other way round`,
-					}
-					edge.hidden = this.oneWayHidden(edge, this.selectedNodes)
-					return edge
-				})
-			edges.add(added)
-			return gone.length > 0 || added.length > 0
+						highlight: style.color,
+						hover: style.color,
+						opacity: style.opacity,
+					},
+					width: style.weight,
+					physics: true,
+					font: { size: 0 },
+					title: `Neighbors: ${this.nodeLabel(a)} and ${this.nodeLabel(b)}`,
+				})),
+			)
 		},
-		/** a one-way line shows in the overview, or when it touches a selected node */
-		oneWayHidden(edge, selectedNodes) {
+		syncOneWay() {
+			const style = LINE_STYLES.oneWay
+			return this.syncNeighborEdges(
+				'oneWay',
+				this.health.oneWay.map(({ from, to }) => ({
+					id: `oneway-${from}-${to}`,
+					from,
+					to,
+					oneWay: true,
+					color: style.color,
+					width: style.weight,
+					dashes: style.dashArray.split(' ').map(Number),
+					physics: false,
+					font: { size: 0 },
+					title: `One-way: ${this.nodeLabel(from)} lists ${this.nodeLabel(to)} as a neighbor, but not the other way round`,
+				})),
+			)
+		},
+		syncNeighborEdges(kind, links) {
+			const { edges } = this.network.body.data
+			const wanted = new Set(links.map((link) => link.id))
+			const have = new Set(edges.getIds({ filter: (e) => e[kind] }))
+			const gone = [...have].filter((id) => !wanted.has(id))
+			const added = links.filter((link) => !have.has(link.id))
+			if (!gone.length && !added.length) return false
+			for (const edge of added) {
+				edge.hidden = this.neighborEdgeHidden(edge, this.selectedNodes)
+			}
+			edges.remove(gone)
+			edges.add(added)
+			return true
+		},
+		/** a neighbor or one-way line shows in the overview, or when it touches a selected node */
+		neighborEdgeHidden(edge, selectedNodes) {
 			return (
 				selectedNodes.length > 0 &&
 				!selectedNodes.includes(edge.from) &&

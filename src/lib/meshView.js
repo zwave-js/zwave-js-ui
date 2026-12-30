@@ -396,10 +396,9 @@ function buildLinks(nodes, paths, shown, ghosts, pos, cid) {
 			add('failed', a, b, { route: n.id })
 		}
 	}
-	for (const n of nodes) {
-		if (!shown.has(n.id) || ghosts.has(n.id)) continue
-		for (const nb of n.neighbors ?? []) {
-			if (shown.has(nb) && !ghosts.has(nb)) add('neighbor', n.id, nb)
+	for (const { a, b } of neighborPairs(nodes, { includeOneWay: true })) {
+		if (shown.has(a) && shown.has(b) && !ghosts.has(a) && !ghosts.has(b)) {
+			add('neighbor', a, b)
 		}
 	}
 	return [...links.values()]
@@ -542,12 +541,33 @@ export function meshHealth(nodes) {
 	for (const n of nodes) {
 		for (const nb of n.neighbors ?? []) {
 			const other = byId.get(nb)
-			if (other?.neighbors?.length && !other.neighbors.includes(n.id)) {
+			if (isOneWay(n.id, other)) {
 				oneWay.push({ from: n.id, to: nb })
 			}
 		}
 	}
 	return { nodes: flags, hops: [...hops.values()], oneWay }
+}
+
+function isOneWay(id, other) {
+	// An empty table may not have been fetched yet.
+	return other?.neighbors?.length > 0 && !other.neighbors.includes(id)
+}
+
+/** Each neighbor pair once; one-way entries only with `includeOneWay`. */
+export function neighborPairs(nodes, { includeOneWay = false } = {}) {
+	const byId = new Map(nodes.map((n) => [n.id, n]))
+	const pairs = new Map()
+	for (const { id: a, neighbors } of nodes) {
+		for (const b of neighbors ?? []) {
+			const other = byId.get(b)
+			if (!other || a === b || (!includeOneWay && isOneWay(a, other)))
+				continue
+			const key = linkKey('neighbor', a, b)
+			if (!pairs.has(key)) pairs.set(key, { a, b })
+		}
+	}
+	return [...pairs.values()]
 }
 
 /**
