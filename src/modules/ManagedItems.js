@@ -1,3 +1,4 @@
+import { markRaw } from 'vue'
 import { NodeCollection } from './NodeCollection'
 import { ColumnFilterHelper } from './ColumnFilterHelper'
 import { Settings } from './Settings'
@@ -18,6 +19,10 @@ export class ManagedItems {
 		this.storePrefix = storePrefix || ''
 		this.propDefs = propDefs
 		this.items = items
+		// The table tracks selected and expanded rows by object, so each item
+		// must keep the same table item. The WeakMap frees a table item together
+		// with its item.
+		this._tableItems = markRaw(new WeakMap())
 		this.initialize()
 	}
 
@@ -197,6 +202,7 @@ export class ManagedItems {
 			typeof propDef.customSort === 'function'
 		) {
 			header.sortRaw = (a, b) => {
+				if (this.usesGroupSort(colName)) return propDef.groupSort(a, b)
 				const sortIng = this.tableOptions.sortBy.find(
 					(s) => s.key === colName,
 				)
@@ -227,12 +233,25 @@ export class ManagedItems {
 	}
 
 	/**
-	 * Get visible table column headers
+	 * Get visible table column headers, plus the header of a hidden column with
+	 * sorted groups
 	 */
 	get tableHeaders() {
 		return this.tableColumns.reduce((tableHeaders, column) => {
 			if (column.visible) {
 				tableHeaders.push(this._getTableHeaderForColumn(column.name))
+			} else if (
+				this.propDefs[column.name]?.groupSort &&
+				this.isGroupBy(column.name)
+			) {
+				// The table can only sort the groups when it gets the header
+				tableHeaders.push({
+					...this._getTableHeaderForColumn(column.name),
+					// Search must not match the hidden values
+					value: () => undefined,
+					headerProps: { class: 'd-none' },
+					cellProps: { class: 'd-none' },
+				})
 			}
 			return tableHeaders
 		}, [])
@@ -350,6 +369,56 @@ export class ManagedItems {
 		this.tableOptions = Object.assign(this.tableOptions, {
 			groupBy: groupBy,
 		})
+	}
+
+	/**
+	 * Get the `group-by` value for the data table. It adds a sort order for
+	 * groups that are sorted by the `groupSort` function of their column.
+	 */
+	get tableGroupBy() {
+		return this.groupBy.map(({ key }) => ({
+			key,
+			order: this.usesGroupSort(key) ? 'asc' : false,
+		}))
+	}
+
+	/**
+	 * Are the groups of the given property sorted by its `groupSort` function?
+	 * When the table is sorted by the same property, the groups follow that sort.
+	 * @param {String} propName Property name
+	 */
+	usesGroupSort(propName) {
+		return (
+			typeof this.propDefs[propName]?.groupSort === 'function' &&
+			this.isGroupBy(propName) &&
+			!this.tableOptions.sortBy.some((s) => s.key === propName)
+		)
+	}
+
+	/**
+	 * Get the item to pass to the data table. The table groups by the plain
+	 * property with the column name. For a column with a `groupValue` function,
+	 * that property returns the result of the function. The same item always
+	 * gets the same table item.
+	 * @param {Object} item Managed item
+	 */
+	getTableItem(item) {
+		if (!this._tableItems.has(item)) {
+			const { propDefs } = this
+			this._tableItems.set(
+				item,
+				// The proxy adds the group value without storing it on the item.
+				// Reads return the current values and writes reach the item, which
+				// a copy could not do.
+				new Proxy(item, {
+					get: (target, key) =>
+						typeof propDefs[key]?.groupValue === 'function'
+							? propDefs[key].groupValue(target)
+							: target[key],
+				}),
+			)
+		}
+		return this._tableItems.get(item)
 	}
 
 	/**

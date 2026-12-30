@@ -7,7 +7,7 @@
 		v-model:expanded="expanded"
 		@update:options="managedNodes.tableOptions = $event"
 		:items-per-page="managedNodes.tableOptions.itemsPerPage"
-		:group-by="managedNodes.groupBy"
+		:group-by="managedNodes.tableGroupBy"
 		:sort-by="managedNodes.tableOptions.sortBy"
 		item-key="id"
 		:item-selectable="(item) => !item.virtual"
