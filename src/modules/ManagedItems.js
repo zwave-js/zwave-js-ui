@@ -3,6 +3,9 @@ import { NodeCollection } from './NodeCollection'
 import { ColumnFilterHelper } from './ColumnFilterHelper'
 import { Settings } from './Settings'
 
+/** Key that returns the managed item behind a table item */
+const ITEM = Symbol('item')
+
 /**
  * Represents a collection of items that can be filtered, grouped, selected, sorted with persisted settings
  */
@@ -201,7 +204,8 @@ export class ManagedItems {
 			propDef.sortable !== false &&
 			typeof propDef.customSort === 'function'
 		) {
-			header.sortRaw = (a, b) => {
+			header.sortRaw = (...tableItems) => {
+				const [a, b] = tableItems.map((item) => this.getItem(item))
 				if (this.usesGroupSort(colName)) return propDef.groupSort(a, b)
 				const sortIng = this.tableOptions.sortBy.find(
 					(s) => s.key === colName,
@@ -217,7 +221,8 @@ export class ManagedItems {
 		if (propDef.customGroupValue)
 			header.customGroupValue = propDef.customGroupValue
 
-		if (propDef.customValue) header.value = propDef.customValue
+		if (propDef.customValue)
+			header.value = (item) => propDef.customValue(this.getItem(item))
 		if (propDef.richValue) header.richValue = propDef.richValue
 		return header
 	}
@@ -411,14 +416,31 @@ export class ManagedItems {
 				// Reads return the current values and writes reach the item, which
 				// a copy could not do.
 				new Proxy(item, {
-					get: (target, key) =>
-						typeof propDefs[key]?.groupValue === 'function'
+					get: (target, key) => {
+						if (key === ITEM) return target
+						return typeof propDefs[key]?.groupValue === 'function'
 							? propDefs[key].groupValue(target)
-							: target[key],
+							: target[key]
+					},
 				}),
 			)
 		}
 		return this._tableItems.get(item)
+	}
+
+	/**
+	 * Get the managed item behind a table item. Use it to read a property that
+	 * has a `groupValue`, because the table item returns the group for it.
+	 *
+	 * Example for a node with a battery level of 42%:
+	 *
+	 *     tableItem.minBatteryLevel // "31–70%"
+	 *     getItem(tableItem).minBatteryLevel // 42
+	 *
+	 * @param {Object} tableItem Table item or managed item
+	 */
+	getItem(tableItem) {
+		return tableItem[ITEM] ?? tableItem
 	}
 
 	/**
@@ -516,11 +538,12 @@ export class ManagedItems {
 
 	/**
 	 * Enrich a value of an object property to display with icon, label, tooltip and styles.
-	 * @param {Object} item Object to display the enriched value for
+	 * @param {Object} tableItem Object to display the enriched value for
 	 * @param {*} propName Name of the object property to be enriched
 	 * @returns Object with complex value label
 	 */
-	richValue(item, propName) {
+	richValue(tableItem, propName) {
+		const item = this.getItem(tableItem)
 		return typeof this.propDefs[propName].richValue === 'function'
 			? this.propDefs[propName].richValue(item, propName)
 			: {

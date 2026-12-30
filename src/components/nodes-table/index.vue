@@ -182,6 +182,12 @@
 							isGroupOpen(item) ? 'remove' : 'add'
 						}}</v-icon>
 					</v-btn>
+					<rich-value
+						v-if="groupIcon(item)"
+						class="d-inline-block mr-1"
+						style="vertical-align: middle"
+						:value="groupIcon(item)"
+					/>
 					<span>{{ groupValue(item) }}</span>
 					<v-btn
 						size="x-small"
@@ -440,7 +446,7 @@
 			<td :colspan="$vuetify.display.xs ? 1 : headers.length">
 				<expanded-node
 					:headers="headers"
-					:node="item"
+					:node="managedNodes.getItem(item)"
 					:socket="socket"
 				/>
 			</td>
